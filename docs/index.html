@@ -1,0 +1,1114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EcoSwap · Bus battery segment manager</title>
+  <meta name="claude:search" content="A fleet dashboard for electric bus batteries split into swappable segments. You watch segment health across 100 buses, see which segment costs more to keep than to replace, run a guided swap with safety checks, and route removed segments to another bus, a battery bank or recycling. Light, clean operations console with health bars and tables, like a fleet maintenance system.">
+  <style>
+:root {
+  --ink: #14202b;
+  --ink-2: #4a5866;
+  --ink-3: #7c8a97;
+  --line: #dfe4e8;
+  --bg: #f4f6f5;
+  --panel: #ffffff;
+  --navy: #0f2a3a;
+  --navy-2: #173b50;
+  --accent: #1f8a5b;
+  --accent-soft: #e3f3ea;
+  --good: #2f9e63;
+  --watch: #d99a1e;
+  --bad: #d2483a;
+  --lock: #5b5fc7;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: var(--sans); color: var(--ink); background: var(--bg); font-size: 14px; line-height: 1.45; }
+button { font: inherit; cursor: pointer; }
+input, select { font: inherit; }
+
+.topbar { background: var(--navy); color: #fff; display: flex; align-items: center; gap: 18px; padding: 12px 22px; position: sticky; top: 0; z-index: 5; }
+.brand { display: flex; align-items: baseline; gap: 10px; }
+.brand b { font-size: 19px; letter-spacing: .2px; }
+.brand b span { color: #6fd3a0; }
+.brand small { color: #9fb6c4; font-size: 12px; }
+.topbar .spacer { flex: 1; }
+.mode { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #24485e; color: #cfe3ee; }
+.mode.live { background: #1f6b48; color: #dff7ea; }
+.clock { font-family: var(--mono); font-size: 12px; color: #b9cbd6; }
+.tb-btn { background: var(--navy-2); color: #fff; border: 1px solid #2c5470; border-radius: 6px; padding: 6px 11px; font-size: 13px; }
+.tb-btn:hover { background: #20506b; }
+.tb-btn.on { background: var(--accent); border-color: var(--accent); }
+
+.layout { display: grid; grid-template-columns: 210px 1fr; min-height: calc(100vh - 54px); }
+nav { background: #fff; border-right: 1px solid var(--line); padding: 14px 10px; }
+nav button { display: flex; width: 100%; align-items: center; gap: 10px; background: none; border: 0; text-align: left; padding: 9px 12px; border-radius: 7px; color: var(--ink-2); font-size: 14px; }
+nav button:hover { background: var(--bg); }
+nav button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+nav .step { font-family: var(--mono); font-size: 11px; color: var(--ink-3); width: 16px; }
+nav button.active .step { color: var(--accent); }
+nav .sep { height: 1px; background: var(--line); margin: 10px 8px; }
+nav .loop { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--ink-3); padding: 4px 12px 8px; }
+
+main { padding: 22px 26px 60px; max-width: 1280px; }
+h1 { font-size: 21px; margin: 0 0 4px; }
+.lead { color: var(--ink-2); margin: 0 0 18px; max-width: 760px; }
+h2 { font-size: 15px; margin: 22px 0 10px; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.kpi .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.kpi .l { color: var(--ink-3); font-size: 12px; }
+.kpi.good .v { color: var(--good); } .kpi.watch .v { color: var(--watch); } .kpi.bad .v { color: var(--bad); } .kpi.accent .v { color: var(--accent); }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.row { display: flex; gap: 16px; align-items: flex-start; }
+.grow { flex: 1; min-width: 0; }
+
+.chips { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 12px; color: var(--ink-2); }
+.chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.bus { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px 8px; text-align: left; transition: border-color .12s, transform .12s; }
+.bus:hover { border-color: var(--ink-3); transform: translateY(-1px); }
+.bus.sel { outline: 2px solid var(--ink); }
+.bus .id { font-family: var(--mono); font-size: 11px; color: var(--ink-2); display: flex; justify-content: space-between; }
+.bus .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-top: 4px; }
+.bars { display: flex; gap: 3px; align-items: flex-end; height: 30px; margin-top: 6px; }
+.bars i { flex: 1; border-radius: 2px; display: block; }
+.st-ok { background: var(--good); } .st-watch { background: var(--watch); } .st-swap { background: var(--bad); } .st-locked { background: var(--lock); }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 600; color: var(--ink-3); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; padding: 8px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 8px; border-bottom: 1px solid #eef1f3; vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.muted { color: var(--ink-3); }
+.small { font-size: 12px; }
+
+.badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.b-keep, .b-pool, .b-match, .b-ok { background: #e3f3ea; color: #1d7a4c; }
+.b-replace, .b-recycling, .b-bad { background: #fbe6e3; color: #b23a2e; }
+.b-test, .b-review, .b-watch { background: #fdf1d9; color: #9a6a0b; }
+.b-ask { background: #e8e9fb; color: #4b4fb3; }
+.b-second_life { background: #dff1f6; color: #1d6f86; }
+.b-testing { background: #fdf1d9; color: #9a6a0b; }
+.b-nomatch { background: #eef1f3; color: #4a5866; }
+
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 6px 11px; font-size: 13px; color: var(--ink); }
+.btn:hover { border-color: var(--ink-3); }
+.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.primary:hover { background: #19744c; }
+.btn.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.sm { padding: 3px 8px; font-size: 12px; }
+
+.health { display: flex; align-items: center; gap: 8px; }
+.meter { width: 70px; height: 7px; background: #edf0f2; border-radius: 4px; overflow: hidden; }
+.meter i { display: block; height: 100%; }
+
+.drawer { width: 430px; flex-shrink: 0; position: sticky; top: 76px; }
+.seg-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.seg-card.flag { border-color: #efb3ab; background: #fffaf9; }
+.seg-card .top { display: flex; justify-content: space-between; align-items: center; }
+.seg-card .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 6px; }
+.seg-card .stats div { font-size: 11px; color: var(--ink-3); }
+.seg-card .stats b { display: block; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cost { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-top: 4px; }
+.costbar { height: 6px; border-radius: 3px; }
+
+.steps { display: flex; gap: 0; margin-bottom: 16px; }
+.steps div { flex: 1; padding: 9px 12px; background: #fff; border: 1px solid var(--line); margin-left: -1px; font-size: 12px; color: var(--ink-3); }
+.steps div:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.steps div:last-child { border-radius: 0 8px 8px 0; }
+.steps div.done { color: var(--accent); background: var(--accent-soft); }
+.steps div.cur { color: var(--ink); font-weight: 600; border-color: var(--ink); position: relative; z-index: 1; }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; }
+.check { display: flex; gap: 8px; align-items: center; padding: 5px 0; }
+.check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.field label { font-size: 12px; color: var(--ink-2); }
+.field input, .field select { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; background: #fff; }
+.results { list-style: none; padding: 0; margin: 10px 0; }
+.results li { padding: 4px 0; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.results li::before { content: ""; width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; background: var(--good); box-shadow: inset 0 0 0 4px #c9ead7; }
+.results li.fail::before { background: var(--bad); box-shadow: inset 0 0 0 4px #f6cdc8; }
+.msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin: 10px 0; }
+.msg.ok { background: var(--accent-soft); color: #175f3e; }
+.msg.err { background: #fbe6e3; color: #8f2b21; }
+.msg.info { background: #eef3f7; color: var(--ink-2); }
+
+.flow { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.flow span { font-size: 11px; background: #f1f4f6; color: var(--ink-2); padding: 2px 7px; border-radius: 5px; }
+
+.chart svg { width: 100%; height: auto; display: block; }
+.empty { color: var(--ink-3); padding: 24px; text-align: center; }
+.log { max-height: 360px; overflow: auto; }
+.toast { position: fixed; bottom: 18px; right: 18px; background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transform: translateY(8px); transition: all .2s; pointer-events: none; max-width: 420px; z-index: 20; }
+.toast.show { opacity: 1; transform: none; }
+
+@media (max-width: 1050px) {
+  .row { flex-direction: column; }
+  .drawer { width: 100%; position: static; }
+}
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  nav { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
+  nav button { white-space: nowrap; width: auto; }
+  nav .sep, nav .loop { display: none; }
+  .topbar { flex-wrap: wrap; }
+  main { padding: 16px; }
+  .form-grid { grid-template-columns: 1fr; }
+}
+
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><b>Eco<span>Swap</span></b><small>Replace one-fifth of a battery, not all of it</small></div>
+    <div class="spacer"></div>
+    <span id="mode" class="mode">connecting…</span>
+    <span id="clock" class="clock"></span>
+    <button class="tb-btn" data-tick="1" title="Run the data feed for one simulated hour">+1 hour</button>
+    <button class="tb-btn" data-tick="24" title="Run the data feed for one simulated day">+1 day</button>
+    <button class="tb-btn" id="stream" title="Stream readings continuously">▶ Live feed</button>
+    <button class="tb-btn" id="reset" title="Reload the fictional fleet">Reset</button>
+  </header>
+  <div class="layout">
+    <nav id="nav">
+      <div class="loop">The loop</div>
+      <button data-view="fleet"><span class="step">1</span>Monitor fleet</button>
+      <button data-view="decide"><span class="step">2</span>Decide</button>
+      <button data-view="swap"><span class="step">3</span>Swap safely</button>
+      <button data-view="storage"><span class="step">4</span>Store &amp; route</button>
+      <div class="sep"></div>
+      <button data-view="feed"><span class="step">↯</span>Data feed</button>
+      <button data-view="renew"><span class="step">✓</span>RENEW test</button>
+      <button data-view="settings"><span class="step">⚙</span>Assumptions</button>
+    </nav>
+    <main id="main"></main>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script>
+/* EcoSwap in-browser engine.
+ * A JavaScript copy of the Python backend (ecoswap/*.py) so the dashboard also runs with no
+ * server, e.g. from GitHub Pages or a shared link. Same seeded generator, same rules.
+ */
+(function (global) {
+  "use strict";
+
+  const DEFAULT_CONFIG = {
+    buses: 100, segments_per_bus: 5, segment_kwh: 70, cells_in_series_per_segment: 40,
+    nominal_cell_v: 3.6, daily_route_kwh: 250, usable_window: 0.85,
+    pack_price_eur: 70000, swap_labour_eur: 400, night_out_of_service_eur: 300,
+    matched_segment_discount: 0.6, deficit_cost_per_kwh_eur: 1.5, electricity_eur_per_kwh: 0.2,
+    service_days_per_month: 26, horizon_months: 12,
+    bus_min_soh: 0.8, second_life_min_soh: 0.6, figure_conflict_tolerance: 0.03,
+    new_segment_min_avg_soh: 0.95, match_tolerance: 0.05,
+    storage_soc_min: 0.3, storage_soc_max: 0.5, storage_min_temp_c: 0, storage_max_temp_c: 35,
+    max_cell_temp_c: 55, max_voltage_spread_v: 0.15,
+  };
+  const segPrice = (c) => c.pack_price_eur / c.segments_per_bus;
+  const segV = (c) => c.cells_in_series_per_segment * c.nominal_cell_v;
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  const r1 = (x) => Math.round(x * 10) / 10;
+  const pct = (x) => Math.round(x * 100) + "%";
+  const eur = (x) => "€" + Math.round(x).toLocaleString("en-US");
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+
+  // ---------- simulator ----------
+  function Rng(seed) {
+    let a = seed >>> 0;
+    this.random = function () {
+      let t = (a = (a + 0x6d2b79f5) | 0);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    this.uniform = (lo, hi) => lo + (hi - lo) * this.random();
+  }
+  const resistance = (soh) => r3(1.2 * (1 + 3.0 * (1 - soh)));
+  const DOCS_ALL = () => ({ bms_history: true, test_report: true, passport: true });
+
+  function segmentSoh(rng, age) {
+    let fade = 0.022 * age + rng.uniform(-0.015, 0.015);
+    if (rng.random() < 0.06) fade += rng.uniform(0.08, 0.2);
+    return r3(Math.max(0.45, Math.min(1, 1 - fade)));
+  }
+
+  function makeSeg(o) {
+    return Object.assign({
+      segment_id: "", bus_id: null, position: null, location: "bus", soh: 1, soh_test: null,
+      resistance_mohm: 0, cycles: 0, soc: 0.5, temp_c: 20, voltage_v: 0, cell_spread_v: 0,
+      is_new: false, damaged: false, documents: { bms_history: true, test_report: false, passport: true },
+      alarms: [], last_seen: 0, isolated: false,
+    }, o);
+  }
+
+  function buildFleet(seed, cfg) {
+    const rng = new Rng(seed), out = [];
+    for (let b = 1; b <= cfg.buses; b++) {
+      const bus = "BUS-" + String(b).padStart(3, "0");
+      const age = rng.uniform(0.3, 9.0);
+      for (let p = 1; p <= cfg.segments_per_bus; p++) {
+        const soh = segmentSoh(rng, age);
+        out.push(makeSeg({ segment_id: `${bus}-S${p}`, bus_id: bus, position: p, soh,
+          resistance_mohm: resistance(soh), cycles: Math.trunc(age * 300),
+          soc: r3(rng.uniform(0.4, 0.9)), voltage_v: r1(segV(cfg)), is_new: age < 0.5 }));
+      }
+    }
+    for (let i = 1; i <= 18; i++) {
+      const soh = r3(rng.uniform(0.8, 0.96));
+      out.push(makeSeg({ segment_id: "POOL-" + String(i).padStart(2, "0"), location: "pool", soh,
+        soh_test: soh, resistance_mohm: resistance(soh), cycles: Math.trunc((1 - soh) * 12000),
+        soc: 0.4, documents: DOCS_ALL() }));
+    }
+    for (let i = 1; i <= 3; i++) {
+      out.push(makeSeg({ segment_id: "NEW-" + String(i).padStart(2, "0"), location: "pool", soh: 1,
+        soh_test: 1, resistance_mohm: resistance(1), soc: 0.4, is_new: true, documents: DOCS_ALL() }));
+    }
+    const storage = [
+      ["STORE-01", 0.72, 0.71, DOCS_ALL(), 0.42, 14],
+      ["STORE-02", 0.84, null, { bms_history: true, test_report: false, passport: true }, 0.35, 9],
+      ["STORE-03", 0.78, 0.64, DOCS_ALL(), 0.55, 18],
+      ["STORE-04", 0.66, 0.66, { bms_history: true, test_report: true, passport: false }, 0.31, -3],
+      ["STORE-05", 0.41, 0.40, DOCS_ALL(), 0.24, 12],
+    ];
+    for (const [id, soh, test, docs, soc, temp] of storage) {
+      out.push(makeSeg({ segment_id: id, location: "storage", soh, soh_test: test,
+        resistance_mohm: resistance(soh), cycles: Math.trunc((1 - soh) * 12000), soc, temp_c: temp,
+        documents: docs }));
+    }
+    return out;
+  }
+
+  function Gateway(segments, seed, cfg) {
+    this.rng = new Rng(seed);
+    this.trueSoh = {}; this.soc = {}; this.cycles = {}; this.tickNo = 0;
+    for (const s of segments) { this.trueSoh[s.segment_id] = s.soh; this.soc[s.segment_id] = s.soc; this.cycles[s.segment_id] = s.cycles; }
+    this.reading = (seg, ts) => {
+      const rng = this.rng, id = seg.segment_id;
+      if (this.trueSoh[id] === undefined) this.trueSoh[id] = seg.soh;
+      const t = this.trueSoh[id];
+      const hour = this.tickNo % 24, driving = hour >= 6 && hour <= 22;
+      const current = driving ? rng.uniform(60, 180) : -rng.uniform(80, 120);
+      let soc = this.soc[id] ?? 0.6;
+      soc += (driving ? -0.035 : 0.06) / Math.max(t, 0.3);
+      soc = Math.min(0.98, Math.max(0.08, soc));
+      this.soc[id] = soc;
+      if (!driving && soc >= 0.97) this.cycles[id] = (this.cycles[id] || 0) + 1;
+      const weak = 1 - t, cellV = 3.0 + 1.15 * soc;
+      const spread = 0.01 + 0.25 * weak * weak + rng.uniform(0, 0.01);
+      const temp = 18 + Math.abs(current) * 0.07 + 25 * weak + rng.uniform(-1.5, 1.5);
+      const noisy = t + rng.uniform(-0.01, 0.01);
+      return { segment_id: id, bus_id: seg.bus_id || "", ts,
+        pack_voltage_v: r1(cellV * cfg.cells_in_series_per_segment),
+        cell_v_min: r3(cellV - spread / 2), cell_v_max: r3(cellV + spread / 2),
+        current_a: r1(current), temp_c: r1(temp), soc: r3(soc),
+        soh: r3(Math.max(0, Math.min(1, noisy))),
+        resistance_mohm: r3(resistance(t) * (1 + 0.004 * (temp - 25))), cycles: this.cycles[id] || 0 };
+    };
+    this.tick = (segs, ts) => {
+      this.tickNo += 1;
+      for (const k in this.trueSoh) this.trueSoh[k] = Math.max(0.3, this.trueSoh[k] - 0.00002);
+      return segs.filter((s) => s.location === "bus" && !s.isolated).map((s) => this.reading(s, ts));
+    };
+  }
+
+  // ---------- processing ----------
+  const LIMITS = { pack_voltage_v: [0, 1000], cell_v_min: [2, 4.4], cell_v_max: [2, 4.4],
+    current_a: [-1000, 1000], temp_c: [-40, 90], soc: [0, 1], soh: [0, 1], resistance_mohm: [0, 100] };
+
+  function validate(r) {
+    const p = [];
+    for (const k in LIMITS) {
+      const v = r[k], [lo, hi] = LIMITS[k];
+      if (typeof v !== "number" || isNaN(v) || v < lo || v > hi) p.push(`${k}=${v} outside ${lo}..${hi}`);
+    }
+    if (r.cell_v_min > r.cell_v_max) p.push("cell_v_min is above cell_v_max");
+    if (r.cycles < 0) p.push("cycles is negative");
+    return p;
+  }
+
+  function ingest(seg, r, cfg) {
+    const prev = seg.soh;
+    seg.soh = Math.round((0.8 * seg.soh + 0.2 * r.soh) * 10000) / 10000;
+    seg.soc = r.soc; seg.temp_c = r.temp_c; seg.voltage_v = r.pack_voltage_v;
+    seg.cell_spread_v = r3(r.cell_v_max - r.cell_v_min); seg.resistance_mohm = r.resistance_mohm;
+    seg.cycles = Math.max(seg.cycles, r.cycles); seg.last_seen = r.ts;
+    const alarms = [];
+    if (r.temp_c > cfg.max_cell_temp_c) alarms.push(`High temperature: ${r.temp_c} °C`);
+    if (seg.cell_spread_v > cfg.max_voltage_spread_v) alarms.push(`Cell voltage spread ${seg.cell_spread_v} V (cell imbalance)`);
+    if (prev - r.soh > 0.05) alarms.push(`Sudden health drop: reading ${r.soh.toFixed(2)} vs ${prev.toFixed(2)}`);
+    seg.alarms = alarms;
+    return alarms;
+  }
+
+  // ---------- economics ----------
+  const FADE = 0.0018, HEAT = 0.02, NEW_R = 1.2;
+  const usableKwh = (minSoh, c) => c.segments_per_bus * c.segment_kwh * minSoh * c.usable_window;
+  function rangeCostMonth(soh, others, c) {
+    if (!others.length) return 0;
+    const now = Math.min(soh, ...others), after = Math.min(...others);
+    if (soh > now + 1e-9) return 0;
+    const dn = Math.max(0, c.daily_route_kwh - usableKwh(now, c));
+    const da = Math.max(0, c.daily_route_kwh - usableKwh(after, c));
+    return (dn - da) * c.deficit_cost_per_kwh_eur * c.service_days_per_month;
+  }
+  function heatCostMonth(res, c) {
+    const extra = Math.max(0, res / NEW_R - 1);
+    return (c.daily_route_kwh / c.segments_per_bus) * HEAT * extra * c.electricity_eur_per_kwh * c.service_days_per_month;
+  }
+  function replacementCost(soh, isNew, c) {
+    const price = isNew ? segPrice(c) : segPrice(c) * soh * c.matched_segment_discount;
+    return price + c.swap_labour_eur + c.night_out_of_service_eur;
+  }
+  function decide(seg, others, c) {
+    const os = others.map((o) => o.soh);
+    const target = os.length ? os.reduce((a, b) => a + b, 0) / os.length : seg.soh;
+    const keep = (rangeCostMonth(seg.soh, os, c) + heatCostMonth(seg.resistance_mohm, c)) * c.horizon_months;
+    const replace = replacementCost(target, false, c);
+    let action = "keep", reasons = [];
+    if (seg.damaged) { action = "replace"; reasons = ["Marked damaged"]; }
+    else if (seg.soh < c.second_life_min_soh) { action = "replace"; reasons = [`Health ${pct(seg.soh)} is below the safe minimum`]; }
+    else if (keep > replace) { action = "replace"; reasons.push(`Keeping it costs about ${eur(keep)} over ${c.horizon_months} months; a matched replacement costs about ${eur(replace)}`); }
+    if (seg.alarms.some((a) => a.includes("High temperature"))) { action = "replace"; reasons.push("Overheating: inspect before the next shift"); }
+    if (action === "keep") reasons.push(`Keeping it costs about ${eur(keep)} over ${c.horizon_months} months, less than a ${eur(replace)} swap`);
+    return { segment_id: seg.segment_id, action, keep_cost_eur: Math.round(keep * 100) / 100,
+      replace_cost_eur: Math.round(replace * 100) / 100, reasons };
+  }
+  function monthsUntilFlag(seg, others, c, max) {
+    for (let m = 0; m <= max; m++) {
+      const f = Object.assign({}, seg, { soh: Math.max(0, seg.soh - FADE * m * 1.5), resistance_mohm: seg.resistance_mohm * (1 + 0.01 * m) });
+      const of = others.map((o) => Object.assign({}, o, { soh: Math.max(0, o.soh - FADE * m) }));
+      if (decide(f, of, c).action === "replace") return m;
+    }
+    return null;
+  }
+  function swapSaving(c, matched = 0.85) {
+    const whole = c.pack_price_eur + c.swap_labour_eur + c.night_out_of_service_eur;
+    const one = replacementCost(matched, false, c);
+    return { whole_pack_eur: Math.round(whole), one_matched_segment_eur: Math.round(one),
+      one_new_segment_eur: Math.round(replacementCost(1, true, c)), saving_eur: Math.round(whole - one),
+      saving_share: r3((whole - one) / whole) };
+  }
+
+  // ---------- matching ----------
+  const evidenceComplete = (s) => s.soh_test !== null && s.documents.bms_history && s.documents.test_report && s.documents.passport;
+  function findMatch(staying, pool, c) {
+    if (!staying.length) return { match: null, target_soh: null, note: "No segments stay in this bus" };
+    const target = staying.reduce((a, s) => a + s.soh, 0) / staying.length;
+    const allowNew = target >= c.new_segment_min_avg_soh;
+    const cands = pool.filter((p) => p.location === "pool" && !p.damaged && evidenceComplete(p) && (allowNew || !p.is_new));
+    if (!cands.length) return { match: null, target_soh: r3(target), note: "No suitable segment in the pool" };
+    cands.sort((a, b) => Math.abs(a.soh - target) - Math.abs(b.soh - target) || a.segment_id.localeCompare(b.segment_id));
+    const best = cands[0], gap = Math.abs(best.soh - target);
+    return { match: best.segment_id, match_soh: best.soh, target_soh: r3(target), gap: r3(gap),
+      within_tolerance: gap <= c.match_tolerance, is_new: best.is_new,
+      note: gap <= c.match_tolerance ? "Health matches the segments staying in the bus"
+        : `Closest available is ${pct(gap)} away from the others: order a closer match if possible` };
+  }
+
+  // ---------- safety ----------
+  function requestIsolation(b) {
+    const pre = [
+      ["Bus parked", b.parked], ["Gear in neutral", b.in_neutral], ["Parking brake on", b.parking_brake],
+      ["Charger unplugged", !b.charger_connected], ["No current flowing", Math.abs(b.pack_current_a || 0) < 1],
+      ["Technician certified", b.certified], ["Technician on site", b.on_site],
+      ["Command over depot local network", b.local_network], ["Technician named", !!(b.technician || "").trim()],
+    ].map(([check, ok]) => ({ check, passed: !!ok }));
+    if (!pre.every((c) => c.passed)) {
+      return { allowed: false, isolated: false, checks: pre,
+        message: "Blocked: " + pre.filter((c) => !c.passed).map((c) => c.check).join(", ") };
+    }
+    const confirmed = b.contactors_confirmed !== false;
+    const post = [
+      { check: "Positive contactor open", passed: true },
+      { check: "Negative contactor open", passed: confirmed },
+      { check: "Output below 1.0 V", passed: confirmed },
+    ];
+    if (!confirmed) return { allowed: true, isolated: false, checks: pre.concat(post),
+      message: "Fault: contactors could not be confirmed open. Swap blocked; call maintenance." };
+    return { allowed: true, isolated: true, checks: pre.concat(post),
+      message: "Segment isolated. Next: pull the manual service disconnect (blocks below 60 V), then remove the segment. Bus is locked out until the job is closed." };
+  }
+
+  // ---------- storage ----------
+  function storageStatus(s, c) {
+    const actions = []; let ok = true;
+    if (s.damaged || s.alarms.length) { ok = false; actions.push("Abnormal: move to the separate damaged-battery cabinet and send to Test"); }
+    if (s.soc < c.storage_soc_min) {
+      ok = false;
+      actions.push(s.temp_c <= c.storage_min_temp_c
+        ? `Charge low (${pct(s.soc)}) but too cold to charge: warm above ${c.storage_min_temp_c} °C first, then top up to ${pct(c.storage_soc_min)}`
+        : `Top up from ${pct(s.soc)} to ${pct(c.storage_soc_min)}-${pct(c.storage_soc_max)}`);
+    } else if (s.soc > c.storage_soc_max) { ok = false; actions.push(`Discharge from ${pct(s.soc)} to ${pct(c.storage_soc_max)} at the discharge station`); }
+    if (s.temp_c <= c.storage_min_temp_c) { ok = false; actions.push(`${s.temp_c} °C: switch on the enclosure heater; never charge below 0 °C`); }
+    else if (s.temp_c > c.storage_max_temp_c) { ok = false; actions.push(`${s.temp_c} °C: improve ventilation or move to a cooler room`); }
+    if (!actions.length) actions.push("Stored correctly: keep monitoring");
+    return { segment_id: s.segment_id, ok, soc: s.soc, temp_c: s.temp_c, actions };
+  }
+
+  // ---------- routing ----------
+  const DOC_NAMES = { bms_history: "BMS history", test_report: "lab test report", passport: "battery passport" };
+  const DEST = { pool: "Segment pool (another bus)", second_life: "Second life (battery bank)", recycling: "Recycling" };
+  const destFor = (soh, damaged, c) => damaged ? "recycling" : soh >= c.bus_min_soh ? "pool" : soh >= c.second_life_min_soh ? "second_life" : "recycling";
+  function route(s, c) {
+    const res = (outcome, planning, steps, next, intended = null) => ({ segment_id: s.segment_id, outcome, planning_soh: planning, intended, steps, next_step: next });
+    const figs = [s.soh, s.soh_test].filter((f) => f !== null && f !== undefined), steps = [];
+    if (!figs.length) { steps.push("No health figure on file"); return res("test", null, steps, "Run a capacity test before any match"); }
+    steps.push("Health figure on file");
+    const planning = Math.min(...figs);
+    if (figs.length === 2 && Math.abs(s.soh - s.soh_test) > c.figure_conflict_tolerance + 1e-9) {
+      steps.push(`Figures disagree: BMS ${pct(s.soh)} vs test ${pct(s.soh_test)}`);
+      return res("test", planning, steps, `Re-test; until then plan with ${pct(planning)} (${DEST[destFor(planning, s.damaged, c)]})`);
+    }
+    steps.push(figs.length === 2 ? "Figures agree" : "Only one figure, nothing to compare");
+    const dest = destFor(planning, s.damaged, c);
+    steps.push("Fits: " + DEST[dest]);
+    if (dest === "recycling") return res("recycling", planning, steps, "Send to the recycler; materials go back to the maker");
+    if (!s.documents.test_report) { steps.push("Missing: lab test report"); return res("test", planning, steps, `Fits ${DEST[dest]} on paper; run a capacity test before sending it`, dest); }
+    const missing = Object.keys(DOC_NAMES).filter((k) => !s.documents[k]).map((k) => DOC_NAMES[k]);
+    if (missing.length) { steps.push("Missing: " + missing.join(", ")); return res("ask", planning, steps, `Fits ${DEST[dest]}, but ask for the ${missing.join(", ")}`, dest); }
+    steps.push("All documents on file");
+    return res(dest, planning, steps, "Send to " + DEST[dest]);
+  }
+
+  // ---------- RENEW ----------
+  const PROJECTS = [["Community greenhouse (solar storage)", 4.0], ["Tool library (backup power)", 2.0]];
+  const RECORDS = [
+    { id: "R-01", reported_kwh: 5.0, report_kwh: null, missing: [], note: "Test report and usage history on file" },
+    { id: "R-02", reported_kwh: 2.6, report_kwh: null, missing: [], note: "Test report and usage history on file" },
+    { id: "R-03", reported_kwh: 4.5, report_kwh: null, missing: ["usage history"], note: "Usage history missing" },
+    { id: "R-04", reported_kwh: 3.2, report_kwh: 1.8, missing: [], note: "Attached report says 1.8 kWh" },
+    { id: "R-05", reported_kwh: null, report_kwh: null, missing: ["test report"], note: "Test report missing" },
+    { id: "R-06", reported_kwh: 1.5, report_kwh: null, missing: [], note: "Test report and usage history on file" },
+  ];
+  const bestProject = (k) => { for (const [n, need] of PROJECTS) if (k >= need) return n; return null; };
+  function renewCompare() {
+    let br = 0, er = 0, bv = 0, ev = 0, et = 0; const rows = [];
+    for (const r of RECORDS) {
+      let b, bw, e, ew;
+      if (r.reported_kwh === null) { b = "Review"; bw = "Energy figure missing"; }
+      else { const p = bestProject(r.reported_kwh); [b, bw] = p ? ["Match", p] : ["Review", `${r.reported_kwh} kWh fits neither project`]; }
+      if (r.reported_kwh === null) { e = "Test"; ew = "No energy figure: run a capacity test before any match"; }
+      else if (r.report_kwh !== null && r.report_kwh !== r.reported_kwh) {
+        const low = Math.min(r.reported_kwh, r.report_kwh);
+        e = "Test"; ew = `Record says ${r.reported_kwh} kWh, report says ${r.report_kwh} kWh: re-test; planning with ${low} kWh fits ${bestProject(low) || "no project"}`;
+      } else {
+        const p = bestProject(r.reported_kwh);
+        if (!p) { e = "No match"; ew = `${r.reported_kwh} kWh fits neither project`; }
+        else if (r.missing.length) { e = "Ask"; ew = `Fits ${p}, but ask the owner for the ${r.missing.join(", ")}`; }
+        else { e = "Match"; ew = p; }
+      }
+      const weak = r.reported_kwh === null || r.report_kwh !== null || r.missing.length > 0;
+      br += b === "Match" && weak; er += e === "Match" && weak; bv += b !== "Match"; ev += e !== "Match"; et += e === "Test";
+      rows.push(Object.assign({}, r, { baseline: b, baseline_reason: bw, ecoswap: e, ecoswap_reason: ew, changed: b !== e }));
+    }
+    return { rows, summary: { matched_on_weak_evidence: { baseline: br, ecoswap: er }, sent_to_review: { baseline: bv, ecoswap: ev }, lab_tests_needed: et, records: RECORDS.length },
+      example: "R-04 is reported at 3.2 kWh, but its own test report says 1.8 kWh. The baseline sends it to the tool library (needs 2 kWh), where it would run out during a power cut. EcoSwap holds it for a re-test. Trade-off: one more battery waits for a test, in exchange for no match made on conflicting data." };
+  }
+
+  // ---------- service (same methods as the Python API) ----------
+  function LocalBackend(seed = 7) {
+    const self = this;
+    self.mode = "browser";
+    self.cfg = clone(DEFAULT_CONFIG);
+    let segs, gw, testRng, events, clock, readings;
+
+    function log(kind, id, actor, message) { events.unshift({ ts: Date.now() / 1000, kind, segment_id: id, actor, message }); if (events.length > 300) events.pop(); }
+    function get(id) { const s = segs[id]; if (!s) throw new Error("Unknown segment " + id); return s; }
+    const all = () => Object.values(segs);
+    const busSegs = (bus) => all().filter((s) => s.bus_id === bus && s.location === "bus").sort((a, b) => a.position - b.position);
+    const busIds = () => [...new Set(all().filter((s) => s.bus_id && s.location === "bus").map((s) => s.bus_id))].sort();
+    const decisionFor = (s) => decide(s, busSegs(s.bus_id).filter((o) => o.segment_id !== s.segment_id), self.cfg);
+
+    function reset() {
+      segs = {}; for (const s of buildFleet(seed, self.cfg)) segs[s.segment_id] = s;
+      gw = new Gateway(all(), seed + 4, self.cfg); testRng = new Rng(seed + 99);
+      events = []; clock = 1797033600; readings = {};
+      log("system", null, "system", `Fleet loaded: ${self.cfg.buses} buses, ${all().length} segments`);
+    }
+
+    function ingestBatch(batch) {
+      let accepted = 0; const rejected = [], alarms = [];
+      for (const r of batch) {
+        const s = segs[r.segment_id];
+        if (!s) { rejected.push({ segment_id: r.segment_id, problems: ["unknown segment"] }); continue; }
+        if (s.isolated) { rejected.push({ segment_id: r.segment_id, problems: ["segment is isolated"] }); continue; }
+        const p = validate(r);
+        if (p.length) { rejected.push({ segment_id: r.segment_id, problems: p }); continue; }
+        for (const a of ingest(s, r, self.cfg)) { alarms.push({ segment_id: r.segment_id, alarm: a }); log("alarm", r.segment_id, "bms", a); }
+        (readings[r.segment_id] = readings[r.segment_id] || []).push(r);
+        if (readings[r.segment_id].length > 48) readings[r.segment_id].shift();
+        accepted++;
+      }
+      return { accepted, rejected, alarms };
+    }
+
+    function busView(bus) {
+      const ss = busSegs(bus);
+      if (!ss.length) throw new Error("Unknown bus " + bus);
+      let flagged = 0;
+      const items = ss.map((s) => { const d = decisionFor(s); flagged += d.action === "replace"; return Object.assign(clone(s), { decision: d }); });
+      const minSoh = Math.min(...ss.map((s) => s.soh)), locked = ss.some((s) => s.isolated);
+      return { bus_id: bus, segments: items, min_soh: minSoh, locked_out: locked,
+        status: locked ? "locked" : flagged ? "swap" : minSoh < 0.84 ? "watch" : "ok",
+        usable_kwh: r1(usableKwh(minSoh, self.cfg)), route_kwh: self.cfg.daily_route_kwh };
+    }
+
+    const api = {
+      health: async () => ({ ok: true }),
+      getConfig: async () => Object.assign(clone(self.cfg), { segment_price_eur: segPrice(self.cfg) }),
+      putConfig: async (v) => { for (const k in v) { if (!(k in DEFAULT_CONFIG)) throw new Error("Unknown setting: " + k); self.cfg[k] = Number(v[k]); } return api.getConfig(); },
+      telemetry: async (batch) => ingestBatch(batch),
+      tick: async (hours = 1) => {
+        const t = { accepted: 0, rejected: 0, alarms: 0 };
+        for (let i = 0; i < Math.max(1, Math.min(hours, 168)); i++) {
+          clock += 3600;
+          const r = ingestBatch(gw.tick(all(), clock));
+          t.accepted += r.accepted; t.rejected += r.rejected.length; t.alarms += r.alarms.length;
+        }
+        return t;
+      },
+      reset: async () => { reset(); return { ok: true }; },
+      fleet: async () => {
+        const buses = busIds().map(busView);
+        const counts = {}; for (const k of ["ok", "watch", "swap", "locked"]) counts[k] = buses.filter((b) => b.status === k).length;
+        const locations = {}; for (const s of all()) locations[s.location] = (locations[s.location] || 0) + 1;
+        return { buses, counts, locations, saving: swapSaving(self.cfg), sim_time: clock,
+          alarms: all().filter((s) => s.alarms.length && s.location === "bus").map((s) => ({ segment_id: s.segment_id, alarms: s.alarms })) };
+      },
+      bus: async (id) => busView(id),
+      segment: async (id) => Object.assign(clone(get(id)), { history: (readings[id] || []).slice() }),
+      decisions: async () => {
+        const out = [];
+        for (const b of busIds()) for (const s of busSegs(b)) {
+          const d = decisionFor(s);
+          if (d.action === "replace") out.push(Object.assign(d, { bus_id: b, soh: s.soh, margin_eur: Math.round((d.keep_cost_eur - d.replace_cost_eur) * 100) / 100 }));
+        }
+        return out.sort((a, b) => a.soh - b.soh);
+      },
+      forecast: async (months = 12) => {
+        const buckets = new Array(months + 1).fill(0);
+        for (const b of busIds()) { const ss = busSegs(b); for (const s of ss) { const m = monthsUntilFlag(s, ss.filter((o) => o !== s), self.cfg, months); if (m !== null) buckets[m]++; } }
+        return { months: [...Array(months + 1).keys()], segments_to_order: buckets, note: "Month 0 = flagged now. Assumes typical fade; a weak segment fades faster." };
+      },
+      match: async (id) => {
+        const s = get(id);
+        if (s.location !== "bus") throw new Error(id + " is not in a bus");
+        return findMatch(busSegs(s.bus_id).filter((o) => o.segment_id !== id), all().filter((p) => p.location === "pool"), self.cfg);
+      },
+      isolate: async (id, body) => {
+        const s = get(id);
+        if (s.location !== "bus") throw new Error(id + " is not in a bus");
+        const r = requestIsolation(body);
+        if (r.isolated) { s.isolated = true; log("isolate", id, body.technician, "Contactors opened and confirmed; bus locked out"); }
+        else log("isolate_blocked", id, body.technician || "unknown", r.message);
+        return r;
+      },
+      swap: async (id, repId, tech) => {
+        const old = get(id), nw = get(repId);
+        if (!old.isolated) throw new Error("Isolate the segment first: the swap is blocked until its contactors are confirmed open");
+        if (nw.location !== "pool") throw new Error(repId + " is not in the segment pool");
+        if (!(tech || "").trim()) throw new Error("Name the technician closing the job");
+        const bus = old.bus_id, pos = old.position;
+        const staying = busSegs(bus).filter((o) => o.segment_id !== id);
+        const soc = staying.length ? r3(staying.reduce((a, o) => a + o.soc, 0) / staying.length) : 0.5;
+        Object.assign(nw, { location: "bus", bus_id: bus, position: pos, soc, isolated: false });
+        gw.trueSoh[nw.segment_id] = nw.soh; gw.soc[nw.segment_id] = soc;
+        Object.assign(old, { location: "storage", bus_id: null, position: null, isolated: false, alarms: [],
+          soc: self.cfg.storage_soc_min, temp_c: 15, soh_test: null, documents: Object.assign({}, old.documents, { test_report: false }) });
+        log("swap", id, tech, `Replaced by ${repId} in ${bus} slot ${pos}; job closed, lockout released`);
+        log("storage", id, tech, `Brought to ${pct(self.cfg.storage_soc_min)} at the discharge station and stored`);
+        return { bus: busView(bus), removed: clone(old), next: "Overnight charge balances the pack. Removed segment waits for a lab test." };
+      },
+      storage: async () => all().filter((s) => s.location === "storage" || s.location === "testing")
+        .map((s) => Object.assign(storageStatus(s, self.cfg), { route: route(s, self.cfg) })),
+      route: async (id) => route(get(id), self.cfg),
+      applyRoute: async (id) => {
+        const s = get(id);
+        if (s.location !== "storage" && s.location !== "testing") throw new Error(id + " is not waiting for routing");
+        const r = route(s, self.cfg);
+        const move = { pool: "pool", second_life: "second_life", recycling: "recycling", test: "testing" }[r.outcome];
+        if (move) { s.location = move; log("route", id, "app", `${r.outcome}: ${r.next_step}`); }
+        else log("route", id, "app", "Held: " + r.next_step);
+        return Object.assign(r, { location: s.location });
+      },
+      labTest: async (id) => {
+        const s = get(id);
+        if (s.location !== "storage" && s.location !== "testing") throw new Error(id + " is not at the testing centre or in storage");
+        const m = r3(Math.max(0, Math.min(1, (s.soh ?? 0.7) + testRng.uniform(-0.02, 0.02))));
+        s.soh_test = m; if (s.soh === null) s.soh = m;
+        if (Math.abs(s.soh - m) > self.cfg.figure_conflict_tolerance) s.soh = m;
+        s.documents = Object.assign({}, s.documents, { test_report: true }); s.location = "storage";
+        log("test", id, "testing centre", "Capacity test: " + pct(m));
+        return { segment: clone(s), route: route(s, self.cfg) };
+      },
+      addDocument: async (id, doc) => {
+        const s = get(id);
+        if (!(doc in DOC_NAMES)) throw new Error("Unknown document " + doc);
+        s.documents = Object.assign({}, s.documents, { [doc]: true });
+        log("document", id, "owner", DOC_NAMES[doc] + " received");
+        return { segment: clone(s), route: route(s, self.cfg) };
+      },
+      renew: async () => renewCompare(),
+      events: async (limit = 100) => events.slice(0, limit),
+    };
+    Object.assign(self, api);
+    reset();
+  }
+
+  global.EcoSwapEngine = { LocalBackend, Rng, DEFAULT_CONFIG, route, decide, findMatch, requestIsolation, storageStatus, renewCompare, swapSaving, buildFleet };
+  if (typeof module !== "undefined") module.exports = global.EcoSwapEngine;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+  <script>
+/* EcoSwap dashboard. Talks to the Python API when it is running; otherwise runs the same
+ * logic in the browser (engine.js), so the page also works from GitHub Pages or a shared link. */
+(function () {
+  "use strict";
+
+  // ---------- backend ----------
+  function ApiBackend() {
+    const call = async (method, path, body) => {
+      const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : r.statusText);
+      return data;
+    };
+    return {
+      mode: "live",
+      health: () => call("GET", "/api/health"),
+      getConfig: () => call("GET", "/api/config"),
+      putConfig: (v) => call("PUT", "/api/config", v),
+      telemetry: (b) => call("POST", "/api/telemetry", b),
+      tick: (h) => call("POST", "/api/simulate/tick?hours=" + h),
+      reset: () => call("POST", "/api/reset"),
+      fleet: () => call("GET", "/api/fleet"),
+      bus: (id) => call("GET", "/api/buses/" + id),
+      segment: (id) => call("GET", "/api/segments/" + id),
+      decisions: () => call("GET", "/api/decisions"),
+      forecast: () => call("GET", "/api/forecast"),
+      match: (id) => call("GET", "/api/match/" + id),
+      isolate: (id, b) => call("POST", "/api/isolate/" + id, b),
+      swap: (id, rep, tech) => call("POST", "/api/swap/" + id, { replacement_id: rep, technician: tech }),
+      storage: () => call("GET", "/api/storage"),
+      route: (id) => call("GET", "/api/route/" + id),
+      applyRoute: (id) => call("POST", "/api/route/" + id + "/apply"),
+      labTest: (id) => call("POST", "/api/test/" + id),
+      addDocument: (id, doc) => call("POST", "/api/documents/" + id, { document: doc }),
+      renew: () => call("GET", "/api/renew"),
+      events: () => call("GET", "/api/events"),
+    };
+  }
+
+  async function pickBackend() {
+    if (location.protocol.startsWith("http")) {
+      try {
+        const ctrl = new AbortController();
+        setTimeout(() => ctrl.abort(), 1500);
+        const r = await fetch("/api/health", { signal: ctrl.signal });
+        if (r.ok && (await r.json()).ok) return ApiBackend();
+      } catch (e) { /* no server: fall back to the browser engine */ }
+    }
+    return new window.EcoSwapEngine.LocalBackend();
+  }
+
+  // ---------- helpers ----------
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pct = (x) => (x === null || x === undefined ? "—" : Math.round(x * 100) + "%");
+  const eur = (x) => "€" + Math.round(x).toLocaleString("en-US");
+  const healthColor = (s) => (s >= 0.84 ? "var(--good)" : s >= 0.72 ? "var(--watch)" : "var(--bad)");
+  const meter = (s) => `<div class="health"><div class="meter"><i style="width:${Math.round((s || 0) * 100)}%;background:${healthColor(s)}"></i></div><span>${pct(s)}</span></div>`;
+  const OUTCOME = { pool: "Another bus", second_life: "Second life", recycling: "Recycling", test: "Test", ask: "Ask", testing: "At testing centre",
+    storage: "Storage", bus: "In bus" };
+  const badge = (key, label) => `<span class="badge b-${esc(key).replace(" ", "")}">${esc(label || OUTCOME[key] || key)}</span>`;
+  function toast(text) { const t = $("#toast"); t.textContent = text; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3200); }
+
+  // ---------- state ----------
+  let B;
+  const S = { view: "fleet", filter: "all", bus: null, swap: null, streamTimer: null, lastBatch: null, feedSeg: "BUS-026-S3", faultLog: [] };
+
+  async function run(fn) {
+    try { await fn(); } catch (e) { toast(e.message); console.error(e); }
+  }
+
+  // ---------- views ----------
+  const views = {};
+
+  views.fleet = async () => {
+    const f = await B.fleet();
+    const flagged = f.buses.reduce((n, b) => n + b.segments.filter((s) => s.decision.action === "replace").length, 0);
+    const buses = f.buses.filter((b) => S.filter === "all" || b.status === S.filter);
+    const sel = S.bus ? f.buses.find((b) => b.bus_id === S.bus) : null;
+    $("#main").innerHTML = `
+      <h1>Monitor the fleet</h1>
+      <p class="lead">Every bus carries five battery segments. Each tile shows their health; the bus is only as strong as its weakest segment. Click a bus to see why a segment is flagged.</p>
+      <div class="kpis">
+        <div class="kpi good"><div class="v">${f.counts.ok}</div><div class="l">Buses healthy</div></div>
+        <div class="kpi watch"><div class="v">${f.counts.watch}</div><div class="l">Buses to watch</div></div>
+        <div class="kpi bad"><div class="v">${flagged}</div><div class="l">Segments to replace</div></div>
+        <div class="kpi"><div class="v" style="color:var(--lock)">${f.counts.locked}</div><div class="l">Buses locked out (swap in progress)</div></div>
+        <div class="kpi accent"><div class="v">${eur(f.saving.saving_eur)}</div><div class="l">Saved per swap vs a whole pack</div></div>
+      </div>
+      <div class="row">
+        <div class="grow panel">
+          <div class="chips">${["all", "swap", "watch", "ok", "locked"].map((k) => `<button class="chip ${S.filter === k ? "active" : ""}" data-filter="${k}">${{ all: "All buses", swap: "Needs a swap", watch: "Watch", ok: "Healthy", locked: "Locked out" }[k]}</button>`).join("")}</div>
+          <div class="grid">${buses.map((b) => `
+            <button class="bus ${S.bus === b.bus_id ? "sel" : ""}" data-bus="${b.bus_id}" title="${b.bus_id}: weakest segment ${pct(b.min_soh)}">
+              <div class="id"><span>${b.bus_id.replace("BUS-", "#")}</span><span class="dot st-${b.status}"></span></div>
+              <div class="bars">${b.segments.map((s) => `<i style="height:${Math.max(8, Math.round((s.soh - 0.4) / 0.6 * 100))}%;background:${s.isolated ? "var(--lock)" : healthColor(s.soh)}"></i>`).join("")}</div>
+            </button>`).join("") || `<div class="empty">No buses in this group.</div>`}
+          </div>
+        </div>
+        <div class="drawer panel">${sel ? busDetail(sel) : `<div class="empty">Select a bus to see its five segments, the cost of keeping each one and the cost of replacing it.</div>`}</div>
+      </div>`;
+  };
+
+  function busDetail(b) {
+    const maxCost = Math.max(...b.segments.map((s) => Math.max(s.decision.keep_cost_eur, s.decision.replace_cost_eur)), 1);
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h2 style="margin:0">${b.bus_id}</h2>${badge(b.status === "swap" ? "replace" : b.status === "locked" ? "ask" : b.status, { ok: "Healthy", watch: "Watch", swap: "Needs a swap", locked: "Locked out" }[b.status])}
+      </div>
+      <p class="small muted">Usable today: <b>${b.usable_kwh} kWh</b> of ${b.route_kwh} kWh needed for the day's routes${b.usable_kwh < b.route_kwh ? " — short, limited by the weakest segment" : ""}.</p>
+      ${b.segments.map((s) => {
+        const d = s.decision, flag = d.action === "replace";
+        return `<div class="seg-card ${flag ? "flag" : ""}">
+          <div class="top"><span class="mono">Slot ${s.position} · ${s.segment_id}</span>${s.isolated ? badge("ask", "Isolated") : badge(d.action, flag ? "Replace" : "Keep")}</div>
+          <div class="stats">
+            <div>Health<b>${pct(s.soh)}</b></div><div>Charge<b>${pct(s.soc)}</b></div>
+            <div>Temp<b>${s.temp_c} °C</b></div><div>Resistance<b>${s.resistance_mohm} mΩ</b></div>
+          </div>
+          <div class="cost"><span style="width:118px" class="muted">Keep (${12} mo)</span><div class="costbar" style="width:${Math.round(d.keep_cost_eur / maxCost * 150)}px;background:${flag ? "var(--bad)" : "#b8c2ca"}"></div><span>${eur(d.keep_cost_eur)}</span></div>
+          <div class="cost"><span style="width:118px" class="muted">Replace (matched)</span><div class="costbar" style="width:${Math.round(d.replace_cost_eur / maxCost * 150)}px;background:var(--accent)"></div><span>${eur(d.replace_cost_eur)}</span></div>
+          ${s.alarms.length ? `<div class="msg err small">${s.alarms.map(esc).join("<br>")}</div>` : ""}
+          <div class="small muted" style="margin-top:4px">${esc(d.reasons[0])}</div>
+          ${flag && !s.isolated ? `<button class="btn primary sm" style="margin-top:8px" data-startswap="${s.segment_id}">Start swap →</button>` : ""}
+          ${s.isolated ? `<button class="btn sm" style="margin-top:8px" data-startswap="${s.segment_id}">Continue swap →</button>` : ""}
+        </div>`;
+      }).join("")}`;
+  }
+
+  views.decide = async () => {
+    const [dec, fc, cfg] = await Promise.all([B.decisions(), B.forecast(), B.getConfig()]);
+    const max = Math.max(...fc.segments_to_order, 1), W = 1000, H = 150, bw = W / fc.months.length;
+    const extra = (d) => d.reasons.filter((r) => !r.startsWith("Keeping it costs")).join(" ") || "Cost threshold crossed";
+    $("#main").innerHTML = `
+      <h1>Decide what to replace</h1>
+      <p class="lead">A segment is flagged when keeping it for the next ${cfg.horizon_months} months costs more than a health-matched replacement. Keeping costs include lost range (the weakest segment limits the whole pack) and energy wasted as heat.</p>
+      <div class="panel">
+        <h2 style="margin-top:0">Swap queue · ${dec.length} segments</h2>
+        ${dec.length ? `<table><thead><tr><th>Segment</th><th>Health</th><th class="num">Keep, ${cfg.horizon_months} mo</th><th class="num">Replace</th><th class="num">Saved by swapping</th><th>Note</th><th></th></tr></thead><tbody>
+          ${dec.map((d) => `<tr><td class="mono">${d.segment_id}</td><td>${meter(d.soh)}</td><td class="num">${eur(d.keep_cost_eur)}</td><td class="num">${eur(d.replace_cost_eur)}</td><td class="num"><b>${eur(Math.max(0, d.margin_eur))}</b></td><td class="small muted">${esc(extra(d))}</td><td><button class="btn primary sm" data-startswap="${d.segment_id}">Swap</button></td></tr>`).join("")}
+        </tbody></table>` : `<div class="empty">Nothing to replace right now.</div>`}
+      </div>
+      <div class="panel chart" style="margin-top:16px">
+        <h2 style="margin-top:0">Ordering forecast: segments expected to cross the threshold</h2>
+        <svg viewBox="0 0 ${W} ${H + 50}" role="img" aria-label="Segments to order by month">
+          ${fc.segments_to_order.map((v, i) => {
+            const h = (v / max) * H, x = i * bw + 6, y = H - h + 20;
+            return `<rect x="${x}" y="${y}" width="${bw - 12}" height="${h}" rx="3" fill="${i === 0 ? "#d2483a" : "#1f8a5b"}"></rect>
+              <text x="${x + (bw - 12) / 2}" y="${y - 4}" text-anchor="middle" font-size="12" fill="#14202b">${v || ""}</text>
+              <text x="${x + (bw - 12) / 2}" y="${H + 40}" text-anchor="middle" font-size="11" fill="#7c8a97">${i === 0 ? "now" : "+" + i + "m"}</text>`;
+          }).join("")}
+          <line x1="0" x2="${W}" y1="${H + 20}" y2="${H + 20}" stroke="#dfe4e8"></line>
+        </svg>
+        <p class="small muted">${esc(fc.note)} Order ${fc.segments_to_order.slice(1, 4).reduce((a, b) => a + b, 0)} more segments for the next three months.</p>
+      </div>`;
+  };
+
+  views.swap = async () => {
+    if (!S.swap) {
+      const dec = await B.decisions();
+      $("#main").innerHTML = `<h1>Swap safely</h1><p class="lead">Pick a flagged segment to start. The swap follows the depot process: match, isolate with safety checks, manual disconnect, swap, overnight balancing charge.</p>
+        <div class="panel">${dec.length ? `<table><thead><tr><th>Segment</th><th>Health</th><th>Note</th><th></th></tr></thead><tbody>${dec.map((d) => `<tr><td class="mono">${d.segment_id}</td><td>${meter(d.soh)}</td><td class="small muted">${esc(d.reasons[0])}</td><td><button class="btn primary sm" data-startswap="${d.segment_id}">Start</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">No segments flagged.</div>`}</div>`;
+      return;
+    }
+    const sw = S.swap;
+    const bus = await B.bus(sw.bus_id);
+    const seg = bus.segments.find((s) => s.segment_id === sw.segment_id);
+    const stage = sw.done ? 4 : seg && seg.isolated ? 3 : sw.match ? 2 : 1;
+    const steps = ["Match a replacement", "Isolate (app + checks)", "Disconnect & swap", "Done"];
+    let body = "";
+    if (stage <= 2) {
+      const m = sw.match;
+      const f = sw.form;
+      body = `
+        <div class="row">
+          <div class="grow panel">
+            <h2 style="margin-top:0">1 · Health-matched replacement</h2>
+            ${m.match ? `<p>Install <b class="mono">${m.match}</b> at <b>${pct(m.match_soh)}</b> health. The four segments staying in ${sw.bus_id} average <b>${pct(m.target_soh)}</b>.</p>
+              <div class="msg ${m.within_tolerance ? "ok" : "info"}">${esc(m.note)}${m.is_new ? " (brand-new segment: this bus is nearly new)" : ""}</div>
+              <p class="small muted">Before the bus returns, the replacement is charged or discharged to the same level as the pack, so no current rushes between segments when it is connected.</p>` :
+              `<div class="msg err">${esc(m.note)}</div>`}
+          </div>
+          <div class="grow panel">
+            <h2 style="margin-top:0">2 · Isolate ${esc(sw.segment_id)}</h2>
+            <p class="small muted">The app asks the BMS to open this segment's contactors only if every check passes. Try it with the charger still plugged in.</p>
+            <div class="form-grid">
+              <div>
+                <div class="small muted" style="margin:4px 0">Bus</div>
+                ${[["parked", "Bus parked"], ["in_neutral", "Gear in neutral"], ["parking_brake", "Parking brake on"], ["charger_connected", "Charger still plugged in"]].map(([k, l]) => `<label class="check"><input type="checkbox" data-form="${k}" ${f[k] ? "checked" : ""}>${l}</label>`).join("")}
+              </div>
+              <div>
+                <div class="small muted" style="margin:4px 0">Technician</div>
+                ${[["certified", "Certified for high voltage"], ["on_site", "On site at the depot"], ["local_network", "Using the depot's local network"]].map(([k, l]) => `<label class="check"><input type="checkbox" data-form="${k}" ${f[k] ? "checked" : ""}>${l}</label>`).join("")}
+                <div class="field" style="margin-top:6px"><input data-form="technician" placeholder="Technician name" value="${esc(f.technician)}"></div>
+              </div>
+            </div>
+            <label class="check small muted"><input type="checkbox" data-form="fault" ${f.fault ? "checked" : ""}>Simulate a stuck contactor</label>
+            <button class="btn primary" id="isolate" ${m.match ? "" : "disabled"}>Isolate segment</button>
+            ${sw.isolation ? `<ul class="results">${sw.isolation.checks.map((c) => `<li class="${c.passed ? "" : "fail"}">${esc(c.check)}</li>`).join("")}</ul>
+              <div class="msg ${sw.isolation.isolated ? "ok" : "err"}">${esc(sw.isolation.message)}</div>` : ""}
+          </div>
+        </div>`;
+    } else if (stage === 3) {
+      body = `<div class="panel" style="max-width:720px">
+        <h2 style="margin-top:0">3 · Manual disconnect and swap</h2>
+        <div class="msg ok">${esc(sw.isolation ? sw.isolation.message : "Segment isolated; bus locked out.")}</div>
+        <label class="check"><input type="checkbox" id="mds" ${sw.mds ? "checked" : ""}>Manual service disconnect pulled (segment split into blocks below 60 V)</label>
+        <label class="check"><input type="checkbox" id="ppe" ${sw.ppe ? "checked" : ""}>Insulated gloves and tools in use; absence of voltage verified with a meter</label>
+        <p>Remove <b class="mono">${esc(sw.segment_id)}</b> and install <b class="mono">${esc(sw.match.match)}</b> in slot ${seg.position}.</p>
+        <button class="btn primary" id="doswap" ${sw.mds && sw.ppe ? "" : "disabled"}>Close job: reconnect and release lockout</button>
+      </div>`;
+    } else {
+      const r = sw.result;
+      body = `<div class="panel" style="max-width:760px">
+        <h2 style="margin-top:0">Swap complete</h2>
+        <div class="msg ok">${esc(sw.match.match)} is now in ${esc(sw.bus_id)} slot ${esc(String(r.bus.segments.find((s) => s.segment_id === sw.match.match)?.position ?? ""))}. ${esc(r.next)}</div>
+        <p>Usable energy for ${esc(sw.bus_id)} is now <b>${r.bus.usable_kwh} kWh</b> (needs ${r.bus.route_kwh} kWh).</p>
+        <p><b class="mono">${esc(sw.segment_id)}</b> was brought to ${pct(r.removed.soc)} at the discharge station and moved to monitored storage.</p>
+        <button class="btn primary" data-view-go="storage">Route the removed segment →</button>
+        <button class="btn" id="swapdone">Back to the swap queue</button>
+      </div>`;
+    }
+    $("#main").innerHTML = `<h1>Swap ${esc(sw.segment_id)}</h1>
+      <p class="lead">Done at the depot while the bus is out of service; the bus is back on the road the next morning.</p>
+      <div class="steps">${steps.map((s, i) => `<div class="${i + 1 < stage ? "done" : i + 1 === stage ? "cur" : ""}">${i + 1}. ${s}</div>`).join("")}</div>${body}`;
+  };
+
+  views.storage = async () => {
+    const [st, fleet] = await Promise.all([B.storage(), B.fleet()]);
+    const loc = fleet.locations;
+    $("#main").innerHTML = `
+      <h1>Store and route removed segments</h1>
+      <p class="lead">Removed segments wait at 30–50% charge, above freezing, disconnected and still monitored. The SecondCharge rules then ask four questions in order and only send a segment on when its evidence is complete.</p>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${loc.storage || 0}</div><div class="l">In storage</div></div>
+        <div class="kpi watch"><div class="v">${loc.testing || 0}</div><div class="l">At the testing centre</div></div>
+        <div class="kpi good"><div class="v">${loc.pool || 0}</div><div class="l">In the segment pool</div></div>
+        <div class="kpi accent"><div class="v">${loc.second_life || 0}</div><div class="l">In second-life battery banks</div></div>
+        <div class="kpi bad"><div class="v">${loc.recycling || 0}</div><div class="l">Sent to recycling</div></div>
+      </div>
+      <div class="panel">
+        <div class="flow" style="margin-bottom:10px"><span>1. Health figure on file?</span><span>2. Figures agree?</span><span>3. Fits a destination?</span><span>4. Documents complete?</span></div>
+        ${st.length ? `<table><thead><tr><th>Segment</th><th>BMS / lab test</th><th>Storage</th><th>Routing</th><th>Next step</th><th></th></tr></thead><tbody>
+        ${st.map((x) => {
+          const r = x.route;
+          const missingDoc = r.outcome === "ask" ? (r.next_step.includes("passport") ? "passport" : r.next_step.includes("BMS") ? "bms_history" : null) : null;
+          return `<tr>
+            <td class="mono">${x.segment_id}${x.location === "testing" ? "<br>" + badge("testing") : ""}</td>
+            <td>${pct(r.planning_soh)}<div class="small muted">${esc(r.steps[1] || "")}</div></td>
+            <td>${badge(x.ok ? "ok" : "watch", x.ok ? "OK" : "Action")} <span class="small muted">${pct(x.soc)} · ${x.temp_c} °C</span><div class="small">${x.actions.map(esc).join("<br>")}</div></td>
+            <td>${badge(r.outcome)}</td>
+            <td class="small">${esc(r.next_step)}</td>
+            <td style="white-space:nowrap">
+              ${r.outcome === "test" ? `<button class="btn sm" data-test="${x.segment_id}">Run lab test</button>` : ""}
+              ${missingDoc ? `<button class="btn sm" data-doc="${x.segment_id}:${missingDoc}">Record received</button>` : ""}
+              ${["pool", "second_life", "recycling"].includes(r.outcome) ? `<button class="btn primary sm" data-apply="${x.segment_id}">Send</button>` : ""}
+            </td></tr>`;
+        }).join("")}</tbody></table>` : `<div class="empty">Nothing waiting. Swap a segment to see it here.</div>`}
+      </div>`;
+  };
+
+  views.feed = async () => {
+    const [fleet, ev, seg] = await Promise.all([B.fleet(), B.events(), B.segment(S.feedSeg).catch(() => null)]);
+    const hist = seg ? seg.history.slice(-48) : [];
+    const spark = (key, color, lo, hi) => {
+      if (hist.length < 2) return `<div class="empty small">Run the feed to collect readings.</div>`;
+      const W = 300, H = 60, pts = hist.map((h, i) => `${(i / (hist.length - 1)) * W},${H - ((h[key] - lo) / (hi - lo)) * H}`).join(" ");
+      return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:60px"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"></polyline></svg>`;
+    };
+    const last = hist[hist.length - 1];
+    $("#main").innerHTML = `
+      <h1>Data feed</h1>
+      <p class="lead">Each bus's data gateway sends one reading per segment: voltage, cell spread, current, temperature, charge, health, resistance and cycles. Readings are checked before they are used; anything out of range or from an unknown segment is rejected, not guessed.</p>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${S.lastBatch ? S.lastBatch.accepted.toLocaleString() : "—"}</div><div class="l">Readings accepted (last run)</div></div>
+        <div class="kpi bad"><div class="v">${S.lastBatch ? S.lastBatch.rejected : "—"}</div><div class="l">Rejected</div></div>
+        <div class="kpi watch"><div class="v">${fleet.alarms.length}</div><div class="l">Segments with live alarms</div></div>
+      </div>
+      <div class="row">
+        <div class="grow panel">
+          <h2 style="margin-top:0">Segment readings</h2>
+          <div class="field"><select id="feedseg">${fleet.buses.flatMap((b) => b.segments.map((s) => s.segment_id)).map((id) => `<option ${id === S.feedSeg ? "selected" : ""}>${id}</option>`).join("")}</select></div>
+          ${last ? `<table><tbody>
+            <tr><td>Voltage</td><td class="num mono">${last.pack_voltage_v} V</td><td>Cells</td><td class="num mono">${last.cell_v_min}–${last.cell_v_max} V</td></tr>
+            <tr><td>Current</td><td class="num mono">${last.current_a} A</td><td>Temperature</td><td class="num mono">${last.temp_c} °C</td></tr>
+            <tr><td>Charge</td><td class="num mono">${pct(last.soc)}</td><td>Health (reading)</td><td class="num mono">${pct(last.soh)}</td></tr>
+            <tr><td>Resistance</td><td class="num mono">${last.resistance_mohm} mΩ</td><td>Cycles</td><td class="num mono">${last.cycles}</td></tr></tbody></table>` : ""}
+          <div class="small muted" style="margin-top:10px">Charge over the last ${hist.length} hours</div>${spark("soc", "#1f8a5b", 0, 1)}
+          <div class="small muted">Temperature</div>${spark("temp_c", "#d2483a", 10, 60)}
+        </div>
+        <div class="grow panel">
+          <h2 style="margin-top:0">Try a bad reading</h2>
+          <p class="small muted">Send one reading straight to the ingest endpoint and see how the pipeline handles it.</p>
+          <button class="btn" data-fault="hot">Overheating segment</button>
+          <button class="btn" data-fault="invalid">Impossible value</button>
+          <button class="btn" data-fault="unknown">Unknown segment</button>
+          ${S.faultLog.map((f) => `<div class="msg ${f.ok ? "info" : "err"} small">${esc(f.text)}</div>`).join("")}
+        </div>
+      </div>
+      <div class="panel log" style="margin-top:16px">
+        <h2 style="margin-top:0">Event log (audit trail)</h2>
+        <table><tbody>${ev.slice(0, 60).map((e) => `<tr><td>${badge(e.kind === "alarm" || e.kind === "isolate_blocked" ? "replace" : e.kind === "swap" || e.kind === "isolate" ? "ask" : "keep", e.kind)}</td><td class="mono">${esc(e.segment_id || "")}</td><td>${esc(e.message)}</td><td class="small muted">${esc(e.actor)}</td></tr>`).join("")}</tbody></table>
+      </div>`;
+  };
+
+  views.renew = async () => {
+    const r = await B.renew();
+    const s = r.summary;
+    $("#main").innerHTML = `
+      <h1>RENEW challenge test</h1>
+      <p class="lead">The routing rules run on the six fictional used-battery records from the RENEW brief, next to a baseline that trusts the reported energy only. Projects: a tool library needing 2 kWh and a greenhouse needing 4 kWh.</p>
+      <div class="kpis">
+        <div class="kpi bad"><div class="v">${s.matched_on_weak_evidence.baseline}</div><div class="l">Baseline: matched on missing or conflicting evidence</div></div>
+        <div class="kpi good"><div class="v">${s.matched_on_weak_evidence.ecoswap}</div><div class="l">EcoSwap: matched on missing or conflicting evidence</div></div>
+        <div class="kpi watch"><div class="v">${s.lab_tests_needed} of ${s.records}</div><div class="l">Records needing a lab test</div></div>
+      </div>
+      <div class="panel"><table><thead><tr><th>Record</th><th class="num">Reported</th><th>Intake note</th><th>Baseline</th><th>EcoSwap</th><th>Reason</th></tr></thead><tbody>
+        ${r.rows.map((x) => `<tr${x.id === "R-04" ? ' style="background:#fffaf0"' : ""}><td class="mono">${x.id}</td><td class="num">${x.reported_kwh ?? "—"} kWh</td><td class="small">${esc(x.note)}</td><td>${badge(x.baseline === "Match" ? "match" : "review", x.baseline)}</td><td>${badge({ Match: "match", Test: "test", Ask: "ask", "No match": "nomatch" }[x.ecoswap], x.ecoswap)}</td><td class="small muted">${esc(x.ecoswap_reason)}</td></tr>`).join("")}
+      </tbody></table>
+      <div class="msg info" style="margin-top:12px">${esc(r.example)}</div></div>`;
+  };
+
+  views.settings = async () => {
+    const c = await B.getConfig();
+    const fields = [
+      ["pack_price_eur", "Price of one new 5-segment pack (€)", "Replace with a real quote"],
+      ["daily_route_kwh", "Energy a bus needs per day (kWh)"],
+      ["segment_kwh", "Energy per segment when new (kWh)"],
+      ["deficit_cost_per_kwh_eur", "Cost of covering missing range (€/kWh)", "Spare bus or mid-day top-up"],
+      ["swap_labour_eur", "Technician time per swap (€)"],
+      ["matched_segment_discount", "Used segment price factor", "0.6 = 60% of new price × health"],
+      ["horizon_months", "Keep-vs-replace horizon (months)"],
+      ["bus_min_soh", "Minimum health for a bus (0–1)"],
+      ["second_life_min_soh", "Minimum health for second life (0–1)"],
+      ["figure_conflict_tolerance", "Allowed gap between BMS and lab test (0–1)"],
+    ];
+    $("#main").innerHTML = `
+      <h1>Assumptions</h1>
+      <p class="lead">These are demo numbers, not measured data. Change them and every decision, cost and saving updates. Saving per swap right now: <b>${eur((await B.fleet()).saving.saving_eur)}</b>.</p>
+      <div class="panel" style="max-width:640px">
+        ${fields.map(([k, l, h]) => `<div class="field"><label>${l}${h ? ` <span class="muted">· ${h}</span>` : ""}</label><input type="number" step="any" data-cfg="${k}" value="${c[k]}"></div>`).join("")}
+        <button class="btn primary" id="savecfg">Apply</button>
+      </div>`;
+  };
+
+  // ---------- render + events ----------
+  async function render() {
+    document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === S.view));
+    await run(views[S.view]);
+    await run(async () => {
+      const f = await B.fleet();
+      $("#clock").textContent = new Date(f.sim_time * 1000).toISOString().slice(0, 16).replace("T", " ") + " (sim)";
+    });
+  }
+
+  async function startSwap(id) {
+    const bus = id.split("-S")[0];
+    const seg = (await B.bus(bus)).segments.find((s) => s.segment_id === id);
+    const match = await B.match(id);
+    S.swap = { segment_id: id, bus_id: bus, match, isolation: null, done: false, mds: false, ppe: false,
+      form: { parked: true, in_neutral: true, parking_brake: true, charger_connected: true, certified: false, on_site: false, local_network: false, technician: "", fault: false } };
+    if (seg && seg.isolated) S.swap.isolation = { isolated: true, message: "Segment already isolated; bus locked out.", checks: [] };
+    S.view = "swap";
+    render();
+  }
+
+  document.addEventListener("click", (e) => run(async () => {
+    const t = e.target.closest("button, [data-view-go]");
+    if (!t) return;
+    if (t.dataset.view) { S.view = t.dataset.view; return render(); }
+    if (t.dataset.viewGo) { S.view = t.dataset.viewGo; return render(); }
+    if (t.dataset.filter) { S.filter = t.dataset.filter; return render(); }
+    if (t.dataset.bus) { S.bus = t.dataset.bus; return render(); }
+    if (t.dataset.startswap) return startSwap(t.dataset.startswap);
+    if (t.dataset.tick) { S.lastBatch = await B.tick(Number(t.dataset.tick)); toast(`${S.lastBatch.accepted.toLocaleString()} readings processed`); return render(); }
+    if (t.id === "reset") { await B.reset(); S.swap = null; S.bus = null; S.lastBatch = null; S.faultLog = []; toast("Fleet reloaded"); return render(); }
+    if (t.id === "stream") {
+      if (S.streamTimer) { clearInterval(S.streamTimer); S.streamTimer = null; t.classList.remove("on"); t.textContent = "▶ Live feed"; }
+      else {
+        t.classList.add("on"); t.textContent = "■ Stop feed";
+        S.streamTimer = setInterval(() => run(async () => { S.lastBatch = await B.tick(1); if (["fleet", "feed"].includes(S.view)) render(); }), 1500);
+      }
+      return;
+    }
+    if (t.id === "isolate") {
+      const f = S.swap.form;
+      S.swap.isolation = await B.isolate(S.swap.segment_id, { parked: f.parked, in_neutral: f.in_neutral, parking_brake: f.parking_brake,
+        charger_connected: f.charger_connected, pack_current_a: 0, technician: f.technician, certified: f.certified, on_site: f.on_site,
+        local_network: f.local_network, contactors_confirmed: !f.fault });
+      return render();
+    }
+    if (t.id === "doswap") {
+      S.swap.result = await B.swap(S.swap.segment_id, S.swap.match.match, S.swap.form.technician || "Technician");
+      S.swap.done = true; toast("Swap complete; lockout released");
+      return render();
+    }
+    if (t.id === "swapdone") { S.swap = null; return render(); }
+    if (t.dataset.test) { const r = await B.labTest(t.dataset.test); toast(`Lab test: ${pct(r.segment.soh_test)} → ${r.route.next_step}`); return render(); }
+    if (t.dataset.doc) { const [id, doc] = t.dataset.doc.split(":"); await B.addDocument(id, doc); toast("Record added"); return render(); }
+    if (t.dataset.apply) { const r = await B.applyRoute(t.dataset.apply); toast(`${t.dataset.apply} → ${OUTCOME[r.location] || r.location}`); return render(); }
+    if (t.dataset.fault) {
+      const base = { segment_id: S.feedSeg, bus_id: S.feedSeg.split("-S")[0], ts: Date.now() / 1000, pack_voltage_v: 150, cell_v_min: 3.70,
+        cell_v_max: 3.74, current_a: 120, temp_c: 30, soc: 0.6, soh: 0.8, resistance_mohm: 1.8, cycles: 1000 };
+      const r = { hot: { temp_c: 63 }, invalid: { soc: 1.7 }, unknown: { segment_id: "BUS-999-S9" } }[t.dataset.fault];
+      const res = await B.telemetry([Object.assign(base, r)]);
+      const text = res.rejected.length ? `Rejected ${res.rejected[0].segment_id}: ${res.rejected[0].problems.join(", ")}`
+        : res.alarms.length ? `Accepted with alarm on ${res.alarms[0].segment_id}: ${res.alarms[0].alarm}. Its decision is now "replace" (inspect before next shift).`
+        : "Accepted.";
+      S.faultLog.unshift({ ok: !res.rejected.length && !res.alarms.length, text }); S.faultLog = S.faultLog.slice(0, 4);
+      return render();
+    }
+    if (t.id === "savecfg") {
+      const v = {}; document.querySelectorAll("[data-cfg]").forEach((i) => { v[i.dataset.cfg] = Number(i.value); });
+      await B.putConfig(v); toast("Assumptions updated"); return render();
+    }
+  }));
+
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.dataset.form && S.swap) { S.swap.form[t.dataset.form] = t.type === "checkbox" ? t.checked : t.value; }
+    if (t.id === "mds" || t.id === "ppe") { S.swap[t.id] = t.checked; render(); }
+    if (t.id === "feedseg") { S.feedSeg = t.value; render(); }
+  });
+  document.addEventListener("input", (e) => {
+    if (e.target.dataset.form === "technician" && S.swap) S.swap.form.technician = e.target.value;
+  });
+
+  (async () => {
+    B = await pickBackend();
+    const m = $("#mode");
+    m.textContent = B.mode === "live" ? "Live API" : "Browser demo";
+    m.classList.toggle("live", B.mode === "live");
+    m.title = B.mode === "live" ? "Connected to the EcoSwap Python server" : "No server found: running the same logic in your browser";
+    await B.tick(24);
+    S.lastBatch = null;
+    render();
+  })();
+})();
+
+</script>
+</body>
+</html>

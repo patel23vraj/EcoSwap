@@ -1,1 +1,103 @@
 # EcoSwap
+
+**Replace one-fifth of a bus battery, not all of it, and never lose track of a segment.**
+
+Young InnoHack 2026 · Challenge 2: Old Bus Batteries, New Energy for Cities (MDU)
+
+**Live demo:** https://patel23vraj.github.io/EcoSwap/ (runs in the browser, no install)
+
+## The problem
+
+When part of an electric bus battery wears out, operators usually replace the whole pack, even though most of its cells are still healthy. That costs money, takes the bus out of service and sends good cells to recycling. Battery health data mostly stays inside each bus, and removed batteries often sit in depots unwatched until they are ruined.
+
+## What EcoSwap does
+
+EcoSwap treats each battery pack on a bus as a separate segment and follows it through one loop:
+
+| Step | What happens | Code |
+| --- | --- | --- |
+| **1. Monitor** | A data gateway on each bus sends one reading per segment (voltage, cell spread, current, temperature, charge, health, resistance, cycles). Every reading is validated; unknown segments and impossible values are rejected, not guessed. | `simulator.py`, `processing.py` |
+| **2. Decide** | A segment is flagged when keeping it for the next 12 months costs more than a health-matched replacement. The weakest segment limits the whole pack, so its cost is the range the bus loses, plus energy wasted as heat. The app also forecasts how many segments to order each month. | `economics.py` |
+| **3. Swap** | The replacement comes from a pool of tested used segments whose health matches the four staying in the bus. A certified technician isolates the segment from the app. The command only runs when every interlock passes (parked, neutral, brake, charger unplugged, no current, certified, on site, local network) and the contactors are confirmed open. The bus is locked out until the job is closed. The manual disconnect below 60 V is still required. | `matching.py`, `safety.py` |
+| **4. Store** | Removed segments are brought to about 30% charge at the discharge station and kept at 30–50%, above freezing, disconnected and monitored. A segment is never charged below 0 °C. | `storage.py` |
+| **5. Route** | The SecondCharge rules ask four questions in order: is there a health figure, do the figures agree, does it fit a destination, are the documents complete. Segments go to another bus, a second-life battery bank or recycling only when their evidence is complete; otherwise to Test or Ask. | `routing.py` |
+
+Everything is logged to SQLite (readings and an audit trail of every isolation, swap, test and routing decision).
+
+## Tested on the RENEW challenge records
+
+The routing rules run on the six fictional used-battery records from the RENEW brief, next to a baseline that trusts the reported energy only:
+
+| Result | Baseline | EcoSwap |
+| --- | --- | --- |
+| Matched despite missing or conflicting evidence | 2 | **0** |
+| Records needing a lab test | n/a | 2 of 6 |
+
+R-04 is reported at 3.2 kWh, but its own test report says 1.8 kWh. The baseline sends it to a tool library needing 2 kWh of backup power, where it would run out during a power cut. EcoSwap holds it for a re-test.
+
+## Run it
+
+Needs Python 3.10 or newer.
+
+```bash
+pip install -r requirements.txt
+
+python -m ecoswap serve          # API + dashboard at http://127.0.0.1:8000 (API docs at /docs)
+python -m ecoswap gateway        # in a second terminal: stream bus readings into the server
+python -m ecoswap demo           # the full loop in the terminal, no server
+python -m ecoswap renew          # the RENEW comparison
+pytest                           # 27 tests
+```
+
+The dashboard works in two modes. Served by `python -m ecoswap serve`, it uses the Python API ("Live API"). Opened from GitHub Pages or as a file, it runs the same logic in the browser ("Browser demo"); `web/engine.js` mirrors the Python modules and uses the same seeded random generator, so both modes show the same fleet and the same decisions.
+
+## Project layout
+
+```
+ecoswap/
+  config.py       all assumptions in one place (pack price, route energy, thresholds)
+  models.py       Reading, Segment, Decision
+  simulator.py    fictional fleet of 100 buses and the bus data gateway
+  processing.py   validate readings, update segment state, raise alarms
+  economics.py    keep-vs-replace threshold, ordering forecast, saving per swap
+  matching.py     health-matched replacement from the segment pool
+  safety.py       isolation interlocks and contactor confirmation
+  storage.py      safe storage checks
+  routing.py      SecondCharge routing rules
+  renew.py        RENEW challenge comparison
+  service.py      the whole loop, with SQLite history and audit log
+  api.py          FastAPI endpoints, serves the dashboard
+web/              dashboard (index.html, app.js, styles.css, engine.js)
+docs/index.html   single-file build of the dashboard for GitHub Pages (python tools/build_pages.py)
+tests/            pytest suite
+```
+
+## API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/telemetry` | Gateway posts a batch of readings |
+| POST | `/api/simulate/tick?hours=N` | Run the simulated gateway for N hours |
+| GET | `/api/fleet` | All buses, segment health, status counts, saving per swap |
+| GET | `/api/buses/{bus_id}` | One bus with each segment's keep/replace decision |
+| GET | `/api/segments/{id}` | Segment state and its last 48 readings |
+| GET | `/api/decisions` | Swap queue |
+| GET | `/api/forecast` | Segments to order per month |
+| GET | `/api/match/{id}` | Health-matched replacement |
+| POST | `/api/isolate/{id}` | Run interlocks and open contactors |
+| POST | `/api/swap/{id}` | Swap and close the job |
+| GET | `/api/storage` | Storage checks and routing for removed segments |
+| POST | `/api/test/{id}` | Record a lab capacity test |
+| POST | `/api/documents/{id}` | Record a missing document |
+| POST | `/api/route/{id}/apply` | Send a segment to its destination |
+| GET | `/api/renew` | RENEW comparison |
+| GET, PUT | `/api/config` | Read or change assumptions |
+| GET | `/api/events` | Audit trail |
+
+## Assumptions
+
+All numbers live in `ecoswap/config.py` and can be changed in the dashboard's Assumptions page. They are demo values, not measured data: a 350 kWh pack in five 70 kWh segments, €70,000 per pack, 250 kWh of daily routes, and used segments priced at 60% of new × health. The fleet is fictional. Next step: run it on one real fleet's BMS data and a real pack price.
+
+## Why now
+
+From 18 February 2027, the EU Batteries Regulation requires a digital battery passport for every EV battery and every industrial battery above 2 kWh placed on the EU market. EcoSwap keeps a health record for every segment that follows it to its next use.

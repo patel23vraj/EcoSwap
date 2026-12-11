@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EcoSwap · Bus battery segment manager</title>
+  <meta name="claude:search" content="A fleet dashboard for electric bus batteries split into swappable segments. You watch segment health across 100 buses, see which segment costs more to keep than to replace, run a guided swap with safety checks, and route removed segments to another bus, a battery bank or recycling. Light, clean operations console with health bars and tables, like a fleet maintenance system.">
+  <link rel="stylesheet" href="static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><b>Eco<span>Swap</span></b><small>Replace one-fifth of a battery, not all of it</small></div>
+    <div class="spacer"></div>
+    <span id="mode" class="mode">connecting…</span>
+    <span id="clock" class="clock"></span>
+    <button class="tb-btn" data-tick="1" title="Run the data feed for one simulated hour">+1 hour</button>
+    <button class="tb-btn" data-tick="24" title="Run the data feed for one simulated day">+1 day</button>
+    <button class="tb-btn" id="stream" title="Stream readings continuously">▶ Live feed</button>
+    <button class="tb-btn" id="reset" title="Reload the fictional fleet">Reset</button>
+  </header>
+  <div class="layout">
+    <nav id="nav">
+      <div class="loop">The loop</div>
+      <button data-view="fleet"><span class="step">1</span>Monitor fleet</button>
+      <button data-view="decide"><span class="step">2</span>Decide</button>
+      <button data-view="swap"><span class="step">3</span>Swap safely</button>
+      <button data-view="storage"><span class="step">4</span>Store &amp; route</button>
+      <div class="sep"></div>
+      <button data-view="feed"><span class="step">↯</span>Data feed</button>
+      <button data-view="renew"><span class="step">✓</span>RENEW test</button>
+      <button data-view="settings"><span class="step">⚙</span>Assumptions</button>
+    </nav>
+    <main id="main"></main>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="static/engine.js"></script>
+  <script src="static/app.js"></script>
+</body>
+</html>
