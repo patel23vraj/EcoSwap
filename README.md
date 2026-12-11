@@ -37,11 +37,28 @@ R-04 is reported at 3.2 kWh, but its own test report says 1.8 kWh. The baseline 
 
 ## Run it
 
-You need **Python 3.10 or newer** and **Git**. Check with `python3 --version` (Mac) or `py --version` (Windows) and `git --version`.
+Pick your computer and follow its steps from top to bottom. Copy each grey box into the terminal and press **Enter**. It takes about 5 minutes the first time.
 
-### 1. Get the code
+- [On a Mac](#on-a-mac)
+- [On Windows](#on-windows)
 
-Open a terminal (in VS Code: **Control + backtick** on Mac, **Ctrl + backtick** on Windows; the backtick key is left of 1) and run:
+### Before you start (both)
+
+You need three free programs. Skip any you already have.
+
+| Program | Mac | Windows |
+| --- | --- | --- |
+| **Python 3.10 or newer** | [python.org/downloads](https://www.python.org/downloads/) | [python.org/downloads](https://www.python.org/downloads/): on the first install screen, tick **Add python.exe to PATH** |
+| **Git** | Comes with Apple's developer tools: run `xcode-select --install` in Terminal | [git-scm.com/download/win](https://git-scm.com/download/win), click Next through the installer |
+| **VS Code** (optional, but easiest) | [code.visualstudio.com](https://code.visualstudio.com/) | [code.visualstudio.com](https://code.visualstudio.com/) |
+
+---
+
+### On a Mac
+
+**1. Open a terminal.** In VS Code, press **Control + backtick** (the backtick key is left of **1**), or go to **Terminal → New Terminal**. Without VS Code, open the **Terminal** app from Launchpad.
+
+**2. Download the project to your Desktop.**
 
 ```bash
 cd ~/Desktop
@@ -49,11 +66,9 @@ git clone https://github.com/patel23vraj/EcoSwap.git
 cd EcoSwap
 ```
 
-### 2. Create a virtual environment and install (first time only)
+You now have an `EcoSwap` folder on your Desktop.
 
-A virtual environment is a private Python folder for this project. It avoids the `externally-managed-environment` error on Homebrew Python.
-
-**Mac / Linux**
+**3. Set up Python for this project (first time only).**
 
 ```bash
 python3 -m venv .venv
@@ -61,7 +76,45 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-**Windows (PowerShell)**
+The line in your terminal now starts with `(.venv)`. That means the project's own Python is switched on.
+
+**4. Start EcoSwap.**
+
+```bash
+python -m ecoswap serve
+```
+
+When you see `Uvicorn running on http://127.0.0.1:8000`, it's working. Leave this terminal open.
+
+**5. Open the dashboard.** Go to **http://127.0.0.1:8000** in your browser. The sidebar should say **Live API**.
+
+**To stop it:** click the terminal and press **Control + C**.
+
+**Next time**, open a terminal and run only:
+
+```bash
+cd ~/Desktop/EcoSwap
+source .venv/bin/activate
+python -m ecoswap serve
+```
+
+---
+
+### On Windows
+
+**1. Open a terminal.** In VS Code, press **Ctrl + backtick** (the backtick key is left of **1**, under **Esc**), or go to **Terminal → New Terminal**. It opens **PowerShell**. Without VS Code, search the Start menu for **PowerShell**.
+
+**2. Download the project to your Desktop.**
+
+```powershell
+cd $HOME\Desktop
+git clone https://github.com/patel23vraj/EcoSwap.git
+cd EcoSwap
+```
+
+You now have an `EcoSwap` folder on your Desktop. (If your Desktop is in OneDrive, use `cd $HOME\OneDrive\Desktop` instead.)
+
+**3. Set up Python for this project (first time only).**
 
 ```powershell
 py -m venv .venv
@@ -69,45 +122,61 @@ py -m venv .venv
 pip install -r requirements.txt
 ```
 
-Your prompt now starts with `(.venv)`. If PowerShell blocks the activate script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then try again.
+The line in your terminal now starts with `(.venv)`. That means the project's own Python is switched on.
 
-### 3. Start the dashboard
+If you see *"running scripts is disabled on this system"*, run this once, then run the `Activate.ps1` line again:
 
-```bash
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+**4. Start EcoSwap.**
+
+```powershell
 python -m ecoswap serve
 ```
 
-Open **http://127.0.0.1:8000** in your browser. The badge in the sidebar should say **Live API**. API docs are at http://127.0.0.1:8000/docs. Stop the server with **Control + C**.
+When you see `Uvicorn running on http://127.0.0.1:8000`, it's working. Leave this terminal open.
 
-### 4. Next time
+**5. Open the dashboard.** Go to **http://127.0.0.1:8000** in your browser. The sidebar should say **Live API**.
 
-```bash
-cd ~/Desktop/EcoSwap
-source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
+**To stop it:** click the terminal and press **Ctrl + C**.
+
+**Next time**, open a terminal and run only:
+
+```powershell
+cd $HOME\Desktop\EcoSwap
+.venv\Scripts\Activate.ps1
 python -m ecoswap serve
 ```
 
-### Other commands
+---
 
-Run these with the virtual environment active:
+### Other commands (Mac and Windows)
 
-```bash
-python -m ecoswap gateway        # in a second terminal: stream bus readings into the running server
-python -m ecoswap demo           # the full loop in the terminal, no server
-python -m ecoswap renew          # the RENEW comparison
-python -m pytest                 # run the 27 tests
-python tools/build_pages.py      # rebuild docs/index.html after changing anything in web/
-```
+Turn on the project's Python first (step 3's `activate` line), then:
 
-### Common problems
-
-| Message | Fix |
+| Command | What it does |
 | --- | --- |
-| `command not found: pip` or `python` | Activate the virtual environment first (step 2), or use `python3 -m pip` |
-| `can't open file '.../install'` | You typed `python3 install`; use `python3 -m pip install -r requirements.txt` |
-| `externally-managed-environment` | Use the virtual environment in step 2 |
-| `No module named ecoswap` | Run the command from inside the `EcoSwap` folder |
-| `address already in use` | Another server is running; stop it, or use `python -m ecoswap serve --port 8001` |
+| `python -m ecoswap serve` | Starts the dashboard at http://127.0.0.1:8000 (API docs at /docs) |
+| `python -m ecoswap gateway` | In a **second** terminal: streams live bus readings into the running dashboard |
+| `python -m ecoswap demo` | Runs the whole loop as text in the terminal, no browser needed |
+| `python -m ecoswap renew` | Prints the RENEW challenge comparison |
+| `python -m pytest` | Runs the 27 automated tests |
+| `python tools/build_pages.py` | Rebuilds the online demo page after changing anything in `web/` |
+| `git pull` | Downloads the team's latest changes |
+
+### If something goes wrong
+
+| You see | Mac fix | Windows fix |
+| --- | --- | --- |
+| `command not found: git` / `'git' is not recognized` | Run `xcode-select --install` | Install Git, then close and reopen VS Code |
+| `command not found: python3` / `'py' is not recognized` | Install Python from python.org | Install Python and tick **Add python.exe to PATH** |
+| `command not found: pip` | Run the `source .venv/bin/activate` line first | Run the `.venv\Scripts\Activate.ps1` line first |
+| `externally-managed-environment` | Use the steps above (the `.venv` fixes it) | Not usually seen on Windows |
+| `can't open file '.../install'` | You typed `python3 install`; use the commands above exactly | Same |
+| `No module named ecoswap` | Run `cd ~/Desktop/EcoSwap` first | Run `cd $HOME\Desktop\EcoSwap` first |
+| `address already in use` | Another copy is running: stop it, or use `python -m ecoswap serve --port 8001` | Same |
 
 The dashboard works in two modes. Served by `python -m ecoswap serve`, it uses the Python API ("Live API"). Opened from GitHub Pages or as a file, it runs the same logic in the browser ("Browser demo"); `web/engine.js` mirrors the Python modules and uses the same seeded random generator, so both modes show the same fleet and the same decisions.
 
