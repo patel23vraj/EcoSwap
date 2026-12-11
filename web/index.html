@@ -4,35 +4,46 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EcoSwap · Bus battery segment manager</title>
-  <meta name="claude:search" content="A fleet dashboard for electric bus batteries split into swappable segments. You watch segment health across 100 buses, see which segment costs more to keep than to replace, run a guided swap with safety checks, and route removed segments to another bus, a battery bank or recycling. Light, clean operations console with health bars and tables, like a fleet maintenance system.">
+  <meta name="claude:search" content="A fleet console for electric bus batteries split into swappable segments. You watch segment health across 100 buses, see which segment costs more to keep than to replace, run a guided swap with safety checks, and route removed segments to another bus, a battery bank or recycling. Dark sidebar, battery-shaped health tiles and lime charge accents, like a modern fleet maintenance app.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="static/styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><b>Eco<span>Swap</span></b><small>Replace one-fifth of a battery, not all of it</small></div>
-    <div class="spacer"></div>
-    <span id="mode" class="mode">connecting…</span>
-    <span id="clock" class="clock"></span>
-    <button class="tb-btn" data-tick="1" title="Run the data feed for one simulated hour">+1 hour</button>
-    <button class="tb-btn" data-tick="24" title="Run the data feed for one simulated day">+1 day</button>
-    <button class="tb-btn" id="stream" title="Stream readings continuously">▶ Live feed</button>
-    <button class="tb-btn" id="reset" title="Reload the fictional fleet">Reset</button>
-  </header>
-  <div class="layout">
-    <nav id="nav">
-      <div class="loop">The loop</div>
-      <button data-view="fleet"><span class="step">1</span>Monitor fleet</button>
-      <button data-view="decide"><span class="step">2</span>Decide</button>
-      <button data-view="swap"><span class="step">3</span>Swap safely</button>
-      <button data-view="storage"><span class="step">4</span>Store &amp; route</button>
-      <div class="sep"></div>
-      <button data-view="feed"><span class="step">↯</span>Data feed</button>
-      <button data-view="renew"><span class="step">✓</span>RENEW test</button>
-      <button data-view="settings"><span class="step">⚙</span>Assumptions</button>
-    </nav>
-    <main id="main"></main>
+  <div class="app">
+    <aside class="side">
+      <a class="logo" href="#fleet" aria-label="EcoSwap home">
+        <svg viewBox="0 0 44 28" aria-hidden="true"><rect x="1.5" y="3" width="36" height="22" rx="5" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="39" y="10" width="3.5" height="8" rx="1.5" fill="currentColor"/><rect x="5.4" y="7.5" width="4.8" height="13" rx="1.2" fill="currentColor"/><rect x="11.5" y="7.5" width="4.8" height="13" rx="1.2" fill="currentColor"/><rect x="17.6" y="1" width="4.8" height="13" rx="1.2" fill="var(--brand)"/><rect x="23.7" y="7.5" width="4.8" height="13" rx="1.2" fill="currentColor"/><rect x="29.8" y="7.5" width="4.8" height="13" rx="1.2" fill="currentColor"/></svg>
+        <span>Eco<b>Swap</b></span>
+      </a>
+      <p class="tag">Replace one-fifth of a battery, not all of it.</p>
+      <nav id="nav" aria-label="Sections">
+        <div class="navlabel">The loop</div>
+        <ol class="loop">
+          <li><button data-view="fleet"><i>1</i><span>Monitor<small>Fleet health</small></span></button></li>
+          <li><button data-view="decide"><i>2</i><span>Decide<small>Keep or replace</small></span></button></li>
+          <li><button data-view="swap"><i>3</i><span>Swap<small>Safe isolation</small></span></button></li>
+          <li><button data-view="storage"><i>4</i><span>Store &amp; route<small>Next life</small></span></button></li>
+        </ol>
+        <div class="navlabel">Evidence</div>
+        <button class="navx" data-view="feed">Data feed</button>
+        <button class="navx" data-view="renew">RENEW test</button>
+        <button class="navx" data-view="settings">Assumptions</button>
+      </nav>
+      <div class="simbox">
+        <div class="simrow"><span id="mode" class="mode">Connecting</span><span id="clock" class="clock"></span></div>
+        <div class="simbtns">
+          <button class="sb" data-tick="1" title="Run the data feed for one simulated hour">+1 h</button>
+          <button class="sb" data-tick="24" title="Run the data feed for one simulated day">+1 day</button>
+          <button class="sb play" id="stream" title="Stream readings continuously"><span class="pulse"></span><em>Live</em></button>
+        </div>
+        <button class="reset" id="reset">Reset fleet</button>
+      </div>
+    </aside>
+    <main id="main" tabindex="-1"></main>
   </div>
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status"></div>
   <script src="static/engine.js"></script>
   <script src="static/app.js"></script>
 </body>
