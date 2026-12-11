@@ -37,17 +37,77 @@ R-04 is reported at 3.2 kWh, but its own test report says 1.8 kWh. The baseline 
 
 ## Run it
 
-Needs Python 3.10 or newer.
+You need **Python 3.10 or newer** and **Git**. Check with `python3 --version` (Mac) or `py --version` (Windows) and `git --version`.
+
+### 1. Get the code
+
+Open a terminal (in VS Code: **Control + backtick** on Mac, **Ctrl + backtick** on Windows; the backtick key is left of 1) and run:
 
 ```bash
-pip install -r requirements.txt
+cd ~/Desktop
+git clone https://github.com/patel23vraj/EcoSwap.git
+cd EcoSwap
+```
 
-python -m ecoswap serve          # API + dashboard at http://127.0.0.1:8000 (API docs at /docs)
-python -m ecoswap gateway        # in a second terminal: stream bus readings into the server
+### 2. Create a virtual environment and install (first time only)
+
+A virtual environment is a private Python folder for this project. It avoids the `externally-managed-environment` error on Homebrew Python.
+
+**Mac / Linux**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+**Windows (PowerShell)**
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+Your prompt now starts with `(.venv)`. If PowerShell blocks the activate script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then try again.
+
+### 3. Start the dashboard
+
+```bash
+python -m ecoswap serve
+```
+
+Open **http://127.0.0.1:8000** in your browser. The badge in the sidebar should say **Live API**. API docs are at http://127.0.0.1:8000/docs. Stop the server with **Control + C**.
+
+### 4. Next time
+
+```bash
+cd ~/Desktop/EcoSwap
+source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
+python -m ecoswap serve
+```
+
+### Other commands
+
+Run these with the virtual environment active:
+
+```bash
+python -m ecoswap gateway        # in a second terminal: stream bus readings into the running server
 python -m ecoswap demo           # the full loop in the terminal, no server
 python -m ecoswap renew          # the RENEW comparison
-pytest                           # 27 tests
+python -m pytest                 # run the 27 tests
+python tools/build_pages.py      # rebuild docs/index.html after changing anything in web/
 ```
+
+### Common problems
+
+| Message | Fix |
+| --- | --- |
+| `command not found: pip` or `python` | Activate the virtual environment first (step 2), or use `python3 -m pip` |
+| `can't open file '.../install'` | You typed `python3 install`; use `python3 -m pip install -r requirements.txt` |
+| `externally-managed-environment` | Use the virtual environment in step 2 |
+| `No module named ecoswap` | Run the command from inside the `EcoSwap` folder |
+| `address already in use` | Another server is running; stop it, or use `python -m ecoswap serve --port 8001` |
 
 The dashboard works in two modes. Served by `python -m ecoswap serve`, it uses the Python API ("Live API"). Opened from GitHub Pages or as a file, it runs the same logic in the browser ("Browser demo"); `web/engine.js` mirrors the Python modules and uses the same seeded random generator, so both modes show the same fleet and the same decisions.
 
