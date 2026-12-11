@@ -4,7 +4,7 @@
 
 Young InnoHack 2026 · Challenge 2: Old Bus Batteries, New Energy for Cities (MDU)
 
-**Live demo:** https://patel23vraj.github.io/EcoSwap/ (runs in the browser, no install)
+**Live demo:** https://patel23vraj.github.io/EcoSwap/ (runs in the browser, no install). If it shows a 404 page, the online demo isn't switched on yet; follow [Run it](#run-it) to start it on your own computer.
 
 ## The problem
 
@@ -37,7 +37,13 @@ R-04 is reported at 3.2 kWh, but its own test report says 1.8 kWh. The baseline 
 
 ## Run it
 
-Pick your computer and follow its steps from top to bottom. Copy each grey box into the terminal and press **Enter**. It takes about 5 minutes the first time.
+Pick your computer and follow its steps from top to bottom. It takes about 5 minutes the first time.
+
+**New to the terminal?** The terminal is a window where you type commands instead of clicking.
+
+- Copy one grey box at a time, paste it into the terminal, and press **Enter**.
+- Wait until the terminal is ready for typing again before pasting the next box. Some steps take a minute.
+- Copy only what's inside the box. Text after a `#` is a note and is ignored.
 
 - [On a Mac](#on-a-mac)
 - [On Windows](#on-windows)
@@ -52,11 +58,17 @@ You need three free programs. Skip any you already have.
 | **Git** | Comes with Apple's developer tools: run `xcode-select --install` in Terminal | [git-scm.com/download/win](https://git-scm.com/download/win), click Next through the installer |
 | **VS Code** (optional, but easiest) | [code.visualstudio.com](https://code.visualstudio.com/) | [code.visualstudio.com](https://code.visualstudio.com/) |
 
+**Check they're installed.** Open a terminal (step 1 below) and run the two commands for your computer. Each should print a version number. If one says "not found", install that program first.
+
+| Mac | Windows |
+| --- | --- |
+| `python3 --version` and `git --version` | `py --version` and `git --version` |
+
 ---
 
 ### On a Mac
 
-**1. Open a terminal.** In VS Code, press **Control + backtick** (the backtick key is left of **1**), or go to **Terminal → New Terminal**. Without VS Code, open the **Terminal** app from Launchpad.
+**1. Open a terminal.** In VS Code, press **Control + backtick** (the backtick key is left of **1**), or go to **Terminal → New Terminal**. Without VS Code, press **Command + Space**, type **Terminal** and press **Enter**.
 
 **2. Download the project to your Desktop.**
 
@@ -68,7 +80,9 @@ cd EcoSwap
 
 You now have an `EcoSwap` folder on your Desktop.
 
-**3. Set up Python for this project (first time only).**
+> Already downloaded it before? Skip this step. Run `cd ~/Desktop/EcoSwap` and then `git pull` to get the latest version.
+
+**3. Set up Python for this project (first time only).** The last line downloads the libraries EcoSwap needs, so it takes about a minute.
 
 ```bash
 python3 -m venv .venv
@@ -112,9 +126,11 @@ git clone https://github.com/patel23vraj/EcoSwap.git
 cd EcoSwap
 ```
 
-You now have an `EcoSwap` folder on your Desktop. (If your Desktop is in OneDrive, use `cd $HOME\OneDrive\Desktop` instead.)
+You now have an `EcoSwap` folder on your Desktop. If the first line gives an error, your Desktop is probably in OneDrive: use `cd $HOME\OneDrive\Desktop` instead, then run the other two lines.
 
-**3. Set up Python for this project (first time only).**
+> Already downloaded it before? Skip this step. Run `cd $HOME\Desktop\EcoSwap` and then `git pull` to get the latest version.
+
+**3. Set up Python for this project (first time only).** The last line downloads the libraries EcoSwap needs, so it takes about a minute.
 
 ```powershell
 py -m venv .venv
@@ -123,6 +139,8 @@ pip install -r requirements.txt
 ```
 
 The line in your terminal now starts with `(.venv)`. That means the project's own Python is switched on.
+
+If `py` is "not recognized", use `python` instead of `py` in the first line.
 
 If you see *"running scripts is disabled on this system"*, run this once, then run the `Activate.ps1` line again:
 
@@ -154,7 +172,7 @@ python -m ecoswap serve
 
 ### Other commands (Mac and Windows)
 
-Turn on the project's Python first (step 3's `activate` line), then:
+First go to the project folder and switch on its Python: on a Mac run `cd ~/Desktop/EcoSwap` then `source .venv/bin/activate`; on Windows run `cd $HOME\Desktop\EcoSwap` then `.venv\Scripts\Activate.ps1`. Then:
 
 | Command | What it does |
 | --- | --- |
