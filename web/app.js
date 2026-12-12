@@ -118,7 +118,7 @@
             </button>`).join("") || `<div class="empty">No buses match.</div>`}
           </div>
         </section>
-        <aside class="card drawer">${sel ? busDetail(sel) : `<div class="empty">Select a bus.</div>`}</aside>
+        <aside class="card drawer" data-bus="${sel ? sel.bus_id : ""}" aria-label="Selected bus">${sel ? busDetail(sel) : `<div class="empty">Select a bus.</div>`}</aside>
       </div>`;
   };
 
@@ -366,7 +366,12 @@
   // ---------- render + events ----------
   const render = async () => {
     document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === S.view));
+    // keep the bus panel's own scroll position across redraws (e.g. live feed), unless the bus changed
+    const dr = document.querySelector(".drawer");
+    const keep = dr ? { bus: dr.dataset.bus, top: dr.scrollTop } : null;
     await run(views[S.view]);
+    const dr2 = document.querySelector(".drawer");
+    if (dr2 && keep && keep.bus === dr2.dataset.bus) dr2.scrollTop = keep.top;
     document.querySelectorAll("table.stack").forEach((t) => {
       const hs = [...t.tHead.rows[0].cells].map((c) => c.textContent);
       [...t.tBodies[0].rows].forEach((r) => [...r.cells].forEach((c, i) => { c.dataset.l = hs[i] || ""; }));

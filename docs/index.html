@@ -146,7 +146,9 @@ h2 + .sub { margin: 0 0 14px; color: var(--ink-3); font-size: 13.5px; }
 .c-ok { background: var(--good); } .c-watch { background: var(--watch); } .c-swap { background: var(--bad); } .c-locked { background: var(--lock); }
 
 /* ---------- bus drawer ---------- */
-.drawer { position: sticky; top: 24px; }
+.drawer { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.drawer::-webkit-scrollbar { width: 8px; }
+.drawer::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
 .drawer .empty { text-align: left; }
 .bigbatt { display: flex; gap: 6px; padding: 8px; border: 2.5px solid var(--ink); border-radius: 12px; position: relative; height: 104px; margin: 14px 10px 16px 0; align-items: stretch; }
 .bigbatt::after { content: ""; position: absolute; right: -10px; top: 34px; width: 6px; height: 30px; border-radius: 0 4px 4px 0; background: var(--ink); }
@@ -284,7 +286,7 @@ td.num { white-space: nowrap; }
 
 @media (max-width: 1180px) {
   .cols { grid-template-columns: minmax(0, 1fr); }
-  .drawer { position: static; }
+  .drawer { position: static; max-height: none; overflow: visible; }
   .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 860px) {
@@ -952,7 +954,7 @@ td.num { white-space: nowrap; }
             </button>`).join("") || `<div class="empty">No buses match.</div>`}
           </div>
         </section>
-        <aside class="card drawer">${sel ? busDetail(sel) : `<div class="empty">Select a bus.</div>`}</aside>
+        <aside class="card drawer" data-bus="${sel ? sel.bus_id : ""}" aria-label="Selected bus">${sel ? busDetail(sel) : `<div class="empty">Select a bus.</div>`}</aside>
       </div>`;
   };
 
@@ -1200,7 +1202,12 @@ td.num { white-space: nowrap; }
   // ---------- render + events ----------
   const render = async () => {
     document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === S.view));
+    // keep the bus panel's own scroll position across redraws (e.g. live feed), unless the bus changed
+    const dr = document.querySelector(".drawer");
+    const keep = dr ? { bus: dr.dataset.bus, top: dr.scrollTop } : null;
     await run(views[S.view]);
+    const dr2 = document.querySelector(".drawer");
+    if (dr2 && keep && keep.bus === dr2.dataset.bus) dr2.scrollTop = keep.top;
     document.querySelectorAll("table.stack").forEach((t) => {
       const hs = [...t.tHead.rows[0].cells].map((c) => c.textContent);
       [...t.tBodies[0].rows].forEach((r) => [...r.cells].forEach((c, i) => { c.dataset.l = hs[i] || ""; }));
