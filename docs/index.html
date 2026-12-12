@@ -902,6 +902,12 @@ td.num { white-space: nowrap; }
   // ---------- state ----------
   let B;
   const S = { view: "fleet", filter: "all", q: "", bus: null, swap: null, timer: null, last: null, feedSeg: "BUS-026-S3", faults: [] };
+  // True while the person is using a dropdown or text box on the page: the live feed then
+  // skips its redraw, so an open dropdown or half-typed search isn't replaced under them.
+  const userBusy = () => {
+    const a = document.activeElement;
+    return !!(a && a.closest && a.closest("#main") && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName));
+  };
   const run = async (fn) => { try { await fn(); } catch (e) { toast(e.message); console.error(e); } };
   const views = {};
 
@@ -1230,7 +1236,7 @@ td.num { white-space: nowrap; }
     if (t.id === "reset") { await B.reset(); Object.assign(S, { swap: null, bus: null, last: null, faults: [] }); toast("Fleet reloaded"); return render(); }
     if (t.id === "stream") {
       if (S.timer) { clearInterval(S.timer); S.timer = null; t.classList.remove("on"); }
-      else { t.classList.add("on"); S.timer = setInterval(() => run(async () => { S.last = await B.tick(1); if (["fleet", "feed"].includes(S.view)) render(); }), 1500); }
+      else { t.classList.add("on"); S.timer = setInterval(() => run(async () => { S.last = await B.tick(1); if (["fleet", "feed"].includes(S.view) && !userBusy()) render(); }), 1500); }
       return;
     }
     if (t.id === "isolate") {
@@ -1265,7 +1271,7 @@ td.num { white-space: nowrap; }
     const t = e.target;
     if (t.dataset.form && S.swap) S.swap.form[t.dataset.form] = t.type === "checkbox" ? t.checked : t.value;
     if (t.id === "mds" || t.id === "ppe") { S.swap[t.id] = t.checked; render(); }
-    if (t.id === "feedseg") { S.feedSeg = t.value; render(); }
+    if (t.id === "feedseg") { S.feedSeg = t.value; t.blur(); render(); }
   });
   document.addEventListener("input", (e) => {
     const t = e.target;
